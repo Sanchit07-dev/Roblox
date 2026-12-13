@@ -99,3 +99,33 @@ The 13 battery assertions cover the 180-second depletion rate, phase boundaries,
 8. Trigger every anomaly and compare it with the baseline. Check the moving chair and door attachments, clock markers and hands, CRT, fluorescent fixture, and framed artwork. Confirm all six conditions remain identifiable with the flashlight off.
 9. File one correct Normal report and one correct anomaly report in first person. Verify mouse selection, report range, evidence, and that the cursor recaptures when the menu closes. In multiplayer, verify the first report never ends the audit early.
 10. Compare Low, Medium and High. Verify Low turns off bloom and shadows, High adds shadows to the local beam, and reduced effects remove sway and bloom. Check third person, the motion toggle, and frame rate on a lower-end phone.
+
+## Milestone 8
+
+See [BUILDING.md](BUILDING.md) for the floor plan, tuning, and the complete list of 19 anomaly behaviors.
+
+### Automated checks executed
+
+- `luau tests/BuildingInvestigation.test.luau` passed. It verifies six connected zone footprints, all catalog IDs and category mappings, weighted selection across shifts 1–12, locked-room exclusions, Normal validation, 30-second orientation, 75-second audits, hidden answers, and independent scoring for four participants including wrong room and wrong category.
+- The 14 round regression tests and 13 flashlight battery assertions passed. Shared configuration, pure game modules and tests passed Luau analysis. All scripts compiled and Rojo built the place and generated its sourcemap.
+
+### Studio checks executed
+
+- A four-client test of the Milestone 8 scripts placed every client in Reception with a working HUD. Clients saw the same door state. Three clients walked through separate doors into Storage, Break Room, and Security while the fourth navigated the far hallway. Room 13 rejected the prompt while locked. The fourth client entered after unlock. The test used shortened phase timers and Shift 2 for the unlock transition. The standalone tests checked the production timings and the default Shift 5 threshold.
+- The server applied and reset all 19 anomaly behaviors and verified that Normal preserved the baseline. Studio counted 269 building parts. Pathfinding measured 320.6 studs from the Reception entry to far Storage, about 20 seconds at the default 16-stud walk speed. Client HUDs identified Storage, the Break Room, and the Security Office.
+- In solo Studio, a client-driven traversal walked from Reception through the Main Corridor, entered and exited the Break Room, Security, and far Storage, and stayed at floor height. The Break Room door refused to close while a character occupied the opening. A server raycast check hit solid geometry at all 4,624 sampled floor, ceiling, exterior-wall, and sealed-end positions.
+- Four clients filed independent reports. Wrong rooms and wrong categories counted as incorrect. The correct pair earned +20 Evidence. The server rejected out-of-range, locked-room, and duplicate reports. Players could keep investigating after the first report, and answer details stayed private until Results.
+- In a separate solo run with the production timings, the terminal prompt stayed disabled during orientation. Holding **E** at the CRT during Active opened the terminal and released the first-person cursor. Esc closed it and restored cursor capture.
+- A solo desktop run used the report shortcut and keyboard selections to file a confirmed Storage Room furniture report. Results identified the levitating archive box and awarded +20. A Normal report during that anomaly earned a 5-point deduction. Closing the terminal restored first-person cursor capture.
+- On the iPhone 17 Pro landscape preset, Studio reported touch enabled and a 750 × 381 viewport. Simulated clicks on the HUD audit button, Normal, and Confirm filed a room-free report during a guaranteed Normal audit. Results awarded +15 and the terminal released control back to the player.
+
+**Pending acceptance:** Run a human four-player playthrough to evaluate density and readability, including closing a door while a teammate stands in the opening. Check physical phone and controller input, record frame rate on lower-end hardware, and audition the sound layers with approved assets. The hosted same-account reconnect check also remains open.
+
+### Studio checklist
+
+1. **Layout and collisions.** Start a solo playtest. Check that only one `Workspace.Shift13Building` exists and all six zone folders are present. Spawn and reset in Reception. Walk both directions through every unlocked opening, around tables and shelves, and along the outer walls. Check the floor joins, accessible aisle widths, ceilings, and sealed exterior.
+2. **Co-op traversal.** Use Server & Clients with four players. Open a door from both sides and confirm all clients see the same state. Try closing while a teammate stands in the opening. Keep the Room 13 door closed through Shift 4, then verify it opens from either side after Shift 5 preparation starts.
+3. **Anomaly catalog.** Apply and reset each of the 19 entries in a disposable Studio copy. Compare the changed prop with the baseline. Watch for lingering clock motion, fixtures that keep pulsing, props that fail to return, and labels that remain changed. Check a Normal audit and verify the director never moves or changes clues.
+4. **Investigation.** Verify the first 30 seconds have no active anomaly. Observe normal transitions and synchronized 75-second timers. Check a late join during Active and confirm the player is eligible only on the next audit. Verify no locked-room behavior is selected.
+5. **Reporting.** Return to Reception. Open the terminal with its prompt and quick-access button. File Normal, then test an anomaly through room, category, and confirmation. Check the Back action, wrong room, wrong category, invalid pair, duplicate, and proximity. Verify the first report leaves teammates free to investigate and results reveal the selected room only after the shift.
+6. **Accessibility and atmosphere.** Compare room names while moving. Toggle the flashlight in every wing and check charge over multiple investigations. With approved IDs, test spatial sound in each room and mute/volume routing. Enter rooms, submit reports, and use Settings on physical mobile and controller hardware. Review performance and Output after several cycles and reconnects.

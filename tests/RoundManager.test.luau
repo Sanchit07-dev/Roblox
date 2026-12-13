@@ -4,7 +4,12 @@ local RoundManager = require("../src/server/RoundManager")
 local AnomalyConfig = require("../src/shared/AnomalyConfig")
 type Round = RoundManager.Round
 
-local settings = AnomalyConfig.Settings
+local settings = table.clone(AnomalyConfig.Settings)
+-- Stable short fixture for existing exact-deadline assertions.
+settings.OrientationDuration = 3
+settings.PreparationDuration = 3
+settings.ShiftDuration = 60
+settings.IntermissionDuration = 6
 local rewards: { [string]: number } = {}
 for id, category in pairs(AnomalyConfig.Categories) do
 	rewards[id] = category.evidenceReward
