@@ -63,7 +63,7 @@ function Panel.mount(gui: ScreenGui, prefs: Preferences, qualityOrder: {string},
 	local widgets = Instance.new("Frame")
 	widgets.Name = "AtmosphereControls"
 	widgets.AnchorPoint = Vector2.new(0.5, 1)
-	widgets.Position = UDim2.new(0.5, 0, 1, -69)
+	widgets.Position = UDim2.new(0.5, 0, 1, if UserInputService.TouchEnabled then -108 else -69)
 	widgets.Size = UDim2.new(0.94, 0, 0, 45)
 	widgets.BackgroundTransparency = 1
 	widgets.ZIndex = 3
