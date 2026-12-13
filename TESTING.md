@@ -22,6 +22,18 @@ rojo sourcemap -o build/sourcemap.json
 - Studio checked office generation twice and compared the exact baseline properties before and after all six anomaly mutations.
 - On the iPhone 17 Pro landscape preset (874 × 402, effective viewport 750 × 381, Core UI safe insets), the HUD fit inside the visible area and the reporting menu scrolled to the last category. Clicking that category filed a report and showed Results. Studio’s viewport was restored after the test. Physical touch hardware remains untested.
 
+## Lifecycle retest
+
+- **Physical E prompt and report range — passed in solo Studio.** Holding **E** at the monitor opened the terminal with the report count still at 0/1. Moving out of range while the menu was open caused the server to reject the report and show the approach message. Filing during the death/respawn window was also rejected. The character respawned inside the office, reopened the terminal with **E**, and filed a correct report for +20 Evidence in the same audit.
+- **Character reset — passed in Studio.** The tests used humanoid death and a separate engine character reload. In the three-client audit, a reporter respawned inside the office before the audit closed. Their report stayed filed, their balance stayed at its pre-results value, and the terminal would not let them report again.
+- **Disconnects and late joins — passed with three Studio clients.** A filed departure kept the audit open and preserved the report. An unfiled departure reduced the quota from 1/3 to 1/2. The survivor's report ended the audit with 2 correct and 0 missed. Replacement clients could observe the active audit and became eligible in the next one.
+- **Intermission and timeout — passed with three Studio clients.** The terminal explained that it only opens during Active. The next audit ran to its 60-second deadline and recorded three missed reports with no Evidence deductions.
+- **Same-identity reconnect — passed with a Studio fixture.** Studio assigned new IDs to native replacement clients (−1 → −4 and −3 → −5). A temporary server-only identity map let the *new connections* reuse the preceding audit IDs for this test. The filed returner kept their submission and 15 prior Evidence, could not file again, and received exactly one +15 award when the audit closed. The unfiled returner retained 15 Evidence, stayed ineligible, and was excused from that audit. The unmodified round module also passed a same-ID replay in the Studio server. These checks use simulated clients. A real Roblox account rejoining the same hosted server remains pending.
+- **Final disconnect — passed in the same Studio fixture.** All clients left during an active clock anomaly. The clock returned to baseline, the prompt disabled, and the empty server stayed idle through a full preparation window.
+- **Terminal request cooldown — passed in solo Studio.** A burst of five valid terminal-open requests produced one menu-open response and recorded no report.
+
+The fixture ran only in the disposable Studio place. The game source was restored and checked against the repository after the run. The 14 Luau tests, standalone analysis, and script compilation also passed again.
+
 ## Studio acceptance checklist
 
 Run each case from a freshly built place. Use the **Server & Clients** testing mode and keep **Output** visible in the server and clients. Each client should only use its own HUD and the shared room. Use the **Server** view for environment and lifecycle verification. Use the device emulator to check touch layout at a narrow phone size and in landscape.
@@ -48,4 +60,4 @@ Run each case from a freshly built place. Use the **Server & Clients** testing m
 20. **HUD and controls.** Compare room phase, time, and report counts across clients. Check independent status, results, and Evidence. Test prompt **E**, quick access **T** and the HUD button, keys **1–7**, **Q**, mouse selection, touch scrolling, tapping, and dismissing at narrow sizes.
 21. **Request limits and character validity.** Repeatedly press **T** and the HUD button, then file nearby. Check that only allowed requests affect the view and a valid report can still be filed. Reset while the category menu is open and attempt to file before respawn. Expect no report recorded.
 
-**Remaining acceptance:** Run the full checklist before publishing. The four-client run used simulated clients and scripted report inputs. In particular, confirm physical terminal prompt input, character resets, same-account reconnects and departures in a live local session, and touch gestures on a physical phone.
+**Remaining acceptance:** Confirm a real Roblox account rejoining the same hosted test server, with another player keeping the audit active, and touch gestures on a physical phone. The checklist above remains the regression checklist for future changes.
