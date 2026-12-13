@@ -3,6 +3,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local AnomalyConfig = require(ReplicatedStorage:WaitForChild("AnomalyConfig") :: ModuleScript)
@@ -17,6 +18,12 @@ end
 
 local round = RoundManager.new(settings, rewards)
 local connected: { [number]: Player } = {}
+local spawnSlots: { [number]: number } = {}
+local characterConnections: { [number]: RBXScriptConnection } = {}
+local SPAWN_OFFSETS = {
+	Vector3.new(-3, 0, -3), Vector3.new(3, 0, -3),
+	Vector3.new(-3, 0, 1), Vector3.new(3, 0, 1),
+}
 local rng = Random.new()
 local lastSeconds = -1
 
@@ -47,6 +54,7 @@ local requestSnapshot = getRemote("RequestShiftState")
 
 OfficeManager.EnsureEnvironment()
 OfficeManager.SetBaseline()
+local auditSpawn = OfficeManager.GetSpawnLocation()
 local terminalPrompt = OfficeManager.GetTerminalPrompt()
 if terminalPrompt then
 	terminalPrompt.MaxActivationDistance = settings.MaxReportDistance
@@ -177,6 +185,53 @@ requestSnapshot.OnServerEvent:Connect(function(player: Player)
 	end
 end)
 
+local function connectCharacterSpawn(player: Player)
+	local spawn = auditSpawn
+	if not spawn then
+		return
+	end
+
+	local userId = player.UserId
+	local occupied: { [number]: boolean } = {}
+	for _, slot in pairs(spawnSlots) do
+		occupied[slot] = true
+	end
+	local slot = userId % #SPAWN_OFFSETS + 1
+	for candidate = 1, #SPAWN_OFFSETS do
+		if not occupied[candidate] then
+			slot = candidate
+			break
+		end
+	end
+	spawnSlots[userId] = slot
+	player.RespawnLocation = spawn
+	local target = spawn.CFrame * CFrame.new(SPAWN_OFFSETS[slot] + Vector3.new(0, 3.5, 0))
+
+	local function placeCharacter(character: Model)
+		local root = character:WaitForChild("HumanoidRootPart", 5)
+		RunService.Heartbeat:Wait()
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if root and humanoid and humanoid.Health > 0 and connected[userId] == player
+			and player.Character == character and character:IsDescendantOf(Workspace) then
+			character:PivotTo(target)
+		end
+	end
+
+	characterConnections[userId] = player.CharacterAdded:Connect(placeCharacter)
+	if player.Character then
+		task.defer(placeCharacter, player.Character)
+	end
+end
+
+local function disconnectCharacterSpawn(userId: number)
+	local connection = characterConnections[userId]
+	if connection then
+		connection:Disconnect()
+		characterConnections[userId] = nil
+	end
+	spawnSlots[userId] = nil
+end
+
 local function addPlayer(player: Player)
 	if connected[player.UserId] == player then
 		return
@@ -185,10 +240,11 @@ local function addPlayer(player: Player)
 	update(now)
 	if connected[player.UserId] then
 		RoundManager.disconnect(round, player.UserId)
+		disconnectCharacterSpawn(player.UserId)
 	end
 	connected[player.UserId] = player
 	RoundManager.connect(round, player.UserId)
-	player.RespawnLocation = OfficeManager.GetSpawnLocation()
+	connectCharacterSpawn(player)
 	update(now, true)
 end
 
@@ -200,6 +256,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	local now = Workspace:GetServerTimeNow()
 	update(now)
 	connected[player.UserId] = nil
+	disconnectCharacterSpawn(player.UserId)
 	RoundManager.disconnect(round, player.UserId)
 	update(now, true)
 end)
