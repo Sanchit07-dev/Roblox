@@ -1,0 +1,76 @@
+--!strict
+local Session = require("../src/server/SessionManager")
+local Round = require("../src/server/RoundManager")
+local Config = require("../src/shared/SessionConfig")
+local Original = require("../src/shared/AnomalyConfig")
+
+local function score(state: Session.State, id: number, answer: string, correct: number, incorrect: number, missed: number, earned: number): boolean
+	return Session.settle(state, id, answer, { correct = correct, incorrect = incorrect, missed = missed }, earned, Config.Threat)
+end
+
+local normal = Session.new(1, 10, 40)
+assert(score(normal, 1, "Normal", 1, 0, 0, 15))
+assert(normal.threat == 40 and normal.totals.earned == 15)
+assert(score(normal, 2, "StorageRoom/FurnitureShift", 1, 0, 0, 20))
+assert(normal.threat == 38 and normal.totals.earned == 35)
+assert(not score(normal, 2, "Normal", 0, 1, 0, 0) and normal.totals.shifts == 2)
+
+local solo = Session.new(2, 10, 0)
+local group = Session.new(3, 10, 0)
+assert(score(solo, 1, "Normal", 0, 1, 0, 0))
+assert(score(group, 1, "Normal", 0, 4, 0, 0))
+assert(solo.threat == group.threat and solo.threat == 15)
+assert(score(group, 2, "Normal", 0, 0, 4, 0) and group.threat == 26)
+assert(score(group, 3, "Normal", 1, 1, 2, 15) and group.threat == 35.25)
+for index = 4, 15 do score(group, index, "Normal", 0, 4, 0, 0) end
+assert(group.threat == 100 and group.stage == "Audits")
+local floor = Session.new(4, 0, -10)
+assert(score(floor, 1, "StorageRoom/FurnitureShift", 1, 0, 0, 20) and floor.threat == 0)
+for index, mark in ipairs({0, 20, 40, 60, 80}) do
+	assert(Config.threatLevel(mark) == index)
+	assert(Config.threatLevel(math.min(100, mark + 19.99)) == index)
+end
+
+assert(Session.canSchedule(group, 60, 55, 2))
+Session.beginEncounter(group, 60, 24, true)
+assert(group.stage == "Encounter" and group.deadline == 84)
+assert(not Session.canSchedule(group, 100, 55, 2) and not score(group, 16, "Normal", 0, 1, 0, 0))
+Session.endEncounter(group)
+Session.endEncounter(group)
+assert(group.stage == "Audits" and group.totals.survived == 1)
+assert(not Session.canSchedule(group, 114, 55, 2))
+assert(Session.canSchedule(group, 115, 55, 2))
+Session.beginEncounter(group, 115, 6, false)
+Session.endEncounter(group)
+assert(group.totals.survived == 1 and not Session.canSchedule(group, 250, 55, 2))
+
+Session.beginFinal(group, 300, 90)
+assert(group.finalReached and group.deadline == 390)
+assert(not Session.escape(group, 17, 301))
+assert(not Session.activateOverride(group, 390) and Session.activateOverride(group, 335))
+assert(not Session.activateOverride(group, 336))
+assert(not Session.escape(group, 18, 390))
+assert(Session.escape(group, 17, 370) and not Session.escape(group, 17, 371))
+assert(Session.finish(group, 390) and group.stage == "Victory")
+assert(not Session.finish(group, 400) and group.finishedAt == 390)
+Session.beginFinal(solo, 300, 90)
+assert(Session.finish(solo, 390) and solo.stage == "Defeat")
+
+local audit = Round.new(Original.Settings, { Normal = 15 }, Config.auditSeconds)
+Round.connect(audit, 17)
+assert(Round.advance(audit, 0, function() return "Normal" end))
+assert(Round.advance(audit, 30, function() return "Normal" end))
+assert(audit.shift == 1 and audit.deadline == 82)
+assert(Round.fileReport(audit, 17, audit.id, "Normal", 32, nil) == nil)
+assert(Round.advance(audit, 32, function() return "Normal" end) and audit.evidence[17] == 15)
+local oldId = audit.id
+Round.reset(audit)
+assert(audit.id == oldId and audit.shift == 0 and audit.evidence[17] == nil)
+Round.connect(audit, 17)
+assert(Round.advance(audit, 200, function() return "Normal" end))
+assert(Round.advance(audit, 230, function() return "Normal" end))
+assert(audit.id == oldId + 1 and audit.shift == 1)
+assert(Round.fileReport(audit, 17, oldId, "Normal", 232, nil) ~= nil)
+assert(Config.auditSeconds(4) == 49 and Config.auditSeconds(9) == 47)
+
+print("Session checks passed: threat, cooldown, finale outcomes, deadlines, replay, and stale audit IDs")

@@ -18,6 +18,8 @@ type TeamResult = { correct: number, incorrect: number, missed: number, success:
 export type Round = {
 	phase: Phase,
 	id: number,
+	shift: number,
+	durationFor: ((number) -> number)?,
 	deadline: number,
 	oriented: boolean,
 	answer: string?,
@@ -30,10 +32,12 @@ export type Round = {
 	rewards: { [string]: number },
 }
 
-function RoundManager.new(rules: Rules, rewards: { [string]: number }): Round
+function RoundManager.new(rules: Rules, rewards: { [string]: number }, durationFor: ((number) -> number)?): Round
 	return {
 		phase = "WaitingForPlayers",
 		id = 0,
+		shift = 0,
+		durationFor = durationFor,
 		deadline = 0,
 		oriented = false,
 		answer = nil,
@@ -45,6 +49,15 @@ function RoundManager.new(rules: Rules, rewards: { [string]: number }): Round
 		rules = rules,
 		rewards = rewards,
 	}
+end
+
+function RoundManager.reset(round: Round)
+	round.phase, round.shift, round.deadline, round.oriented = "WaitingForPlayers", 0, 0, false
+	round.answer, round.team = nil, nil
+	table.clear(round.online)
+	table.clear(round.evidence)
+	table.clear(round.participants)
+	table.clear(round.results)
 end
 
 function RoundManager.connect(round: Round, userId: number)
@@ -76,6 +89,7 @@ end
 
 local function startPreparation(round: Round, now: number)
 	round.id += 1
+	round.shift += 1
 	round.phase = "Preparation"
 	round.deadline = now + (if round.oriented then round.rules.PreparationDuration else round.rules.OrientationDuration)
 	round.answer = nil
@@ -142,7 +156,8 @@ function RoundManager.advance(round: Round, now: number, chooseAnswer: () -> str
 		round.answer = chooseAnswer()
 		round.phase = "Active"
 		round.oriented = true
-		round.deadline = now + round.rules.ShiftDuration
+		local duration = round.durationFor
+		round.deadline = now + (if duration then duration(round.shift) else round.rules.ShiftDuration)
 	elseif previous == "Active" then
 		local filed, total = reportCounts(round)
 		if now >= round.deadline then
