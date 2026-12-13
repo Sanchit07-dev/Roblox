@@ -530,6 +530,12 @@ local AUDIT_KEYS = {
 	Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven,
 }
 
+local function healthPercent(): number
+	local health = player:GetAttribute("AuditHealth")
+	if typeof(health) ~= "number" then return 0 end
+	return math.round(100 * health / SessionConfig.Survival.Health)
+end
+
 shiftStateUpdateRemote.OnClientEvent:Connect(function(state: Snapshot, notice: string?, openAudit: boolean?)
 	local previous = snapshot
 	snapshot = state
@@ -565,7 +571,7 @@ shiftStateUpdateRemote.OnClientEvent:Connect(function(state: Snapshot, notice: s
 	timerLabel.Text = if state.phase == "WaitingForPlayers" then timeLabel
 		else string.format("%s  %02d:%02d", timeLabel, math.floor(state.timeRemaining / 60), state.timeRemaining % 60)
 	evidenceLabel.Text = string.format("EVIDENCE: %d", state.evidence)
-	local health = player:GetAttribute("AuditHealth") or 0
+	local health = healthPercent()
 	reportsLabel.Text = if state.stage == "Audits" then string.format("HEALTH %d%%  /  FILED %d/%d", health, state.filed, state.total)
 		else string.format("HEALTH %d%%", health)
 	threatLabel.Text = string.format("THREAT %d%%  /  %s", state.threat, string.upper(level))
@@ -637,7 +643,7 @@ end)
 player:GetAttributeChangedSignal("AuditHealth"):Connect(function()
 	local state = snapshot
 	if state then
-		local health = player:GetAttribute("AuditHealth") or 0
+		local health = healthPercent()
 		reportsLabel.Text = if state.stage == "Audits" then string.format("HEALTH %d%%  /  FILED %d/%d", health, state.filed, state.total)
 			else string.format("HEALTH %d%%", health)
 	end

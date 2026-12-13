@@ -66,7 +66,7 @@ local function sendState(player: Player, now: number, notice: string?, openAudit
 	snapshot.sessionId = if current then current.id else 0
 	snapshot.shift = round.shift
 	snapshot.stage = if current then current.stage else "Audits"
-	snapshot.threat = if current then math.floor(current.threat + 0.5) else 0
+	snapshot.threat = if current then math.floor(current.threat) else 0
 	snapshot.level = Config.threatLevel(if current then current.threat else 0)
 	snapshot.reality = false
 	snapshot.warning = ""

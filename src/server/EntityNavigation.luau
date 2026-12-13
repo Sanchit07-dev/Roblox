@@ -28,8 +28,9 @@ function Navigation.start(config: any): Navigator
 		if stopped or computing or now < nextRequest then return end
 		nextRequest, computing, requestTarget = now + config.Refresh, true, destination
 		task.spawn(function()
+			-- Leave clearance for the swept box at door jambs and around corners.
 			local candidate = PathfindingService:CreatePath({
-				AgentRadius = config.Radius, AgentHeight = config.Height, AgentCanJump = false, WaypointSpacing = 4,
+				AgentRadius = math.ceil(config.Radius + 1), AgentHeight = config.Height, AgentCanJump = false, WaypointSpacing = 4,
 			})
 			local offset = Vector3.new(0, 1.3, 0)
 			local success = pcall(function() candidate:ComputeAsync(from + offset, destination + offset) end)
@@ -41,7 +42,7 @@ function Navigation.start(config: any): Navigator
 			clearPath()
 			path, waypoints, index = candidate, candidate:GetWaypoints(), 2
 			blocked = candidate.Blocked:Connect(function(waypoint)
-				if waypoint >= index then clearPath() end
+				if path == candidate and waypoint >= index then clearPath() end
 			end)
 		end)
 	end
@@ -69,7 +70,7 @@ function Navigation.start(config: any): Navigator
 			end
 			while index > 0 and waypoints[index] do
 				local heading = flat(waypoints[index].Position - from)
-				if heading.Magnitude >= 0.8 then
+				if heading.Magnitude >= 0.32 then
 					local step = heading.Unit * math.min(heading.Magnitude, speed * delta)
 					if sweep(from, step, params) then return step end
 					clearPath()
