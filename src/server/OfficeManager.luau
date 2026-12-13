@@ -11,6 +11,9 @@
 ]]
 
 local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local OfficeDressing = require(script.Parent.OfficeDressing)
+local lightingConfig = require(ReplicatedStorage:WaitForChild("AtmosphereConfig") :: ModuleScript).Lighting
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
@@ -56,8 +59,8 @@ local baseline = {
 	ChairCFrame = CFrame.new(),
 	DoorCFrame = CFrame.new(),
 	PaintingCFrame = CFrame.new(),
-	LightColor = Color3.fromRGB(240, 245, 255),
-	LightBrightness = 2.0,
+	LightColor = Color3.fromRGB(table.unpack(lightingConfig.FluorescentColor)),
+	LightBrightness = lightingConfig.FluorescentBrightness,
 	TerminalColor = Color3.fromRGB(20, 20, 25),
 	TerminalScreenText = "AUDIT TERMINAL OS v1.03\nSTATUS: ONLINE\nSTANDBY FOR INPUT...",
 	TerminalScreenColor = Color3.fromRGB(0, 255, 128),
@@ -100,6 +103,7 @@ function OfficeManager.EnsureEnvironment(): Folder
 		return officeFolder
 	end
 	table.clear(restoreBaseline)
+	OfficeDressing.light()
 	auditSpawn = nil
 	local existing = Workspace:FindFirstChild("OfficeEnvironment")
 	if existing then
@@ -178,12 +182,13 @@ function OfficeManager.EnsureEnvironment(): Folder
 		prompt.ActionText = "Audit Terminal"
 		prompt.ObjectText = "File Shift Report"
 		prompt.HoldDuration = 0.5
+		prompt.UIOffset = Vector2.new(0, 46)
 		prompt.MaxActivationDistance = 10
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = terminalScreen
 
 		-- Office Chair behind desk
-		createPart("OfficeChair", Vector3.new(2.5, 3.5, 2.5), CFrame.new(center + Vector3.new(0, 1.75, -9.5)), Color3.fromRGB(30, 30, 35), Enum.Material.SmoothPlastic, folder)
+		createPart("OfficeChair", Vector3.new(2.42, 0.52, 2.28), CFrame.new(center + Vector3.new(0, 1.75, -9.5)), Color3.fromRGB(30, 30, 35), Enum.Material.SmoothPlastic, folder)
 
 		-- Filing Cabinet
 		createPart("FilingCabinet", Vector3.new(2.5, 6, 2.5), CFrame.new(center + Vector3.new(-10, 3, -10)), Color3.fromRGB(100, 105, 110), Enum.Material.Metal, folder)
@@ -197,13 +202,7 @@ function OfficeManager.EnsureEnvironment(): Folder
 		createPart("HourHand", Vector3.new(0.25, 0.8, 0.1), CFrame.new(center + Vector3.new(0, 8.6, -roomLength / 2 + 0.75)), Color3.fromRGB(20, 20, 20), Enum.Material.Metal, folder)
 
 		-- Framed Wall Painting on East Wall
-		local painting = createPart("OfficePainting", Vector3.new(0.3, 4.5, 6), CFrame.new(center + Vector3.new(roomWidth / 2 - 0.3, 7, 0)), Color3.fromRGB(120, 90, 50), Enum.Material.Wood, folder)
-		local decal = Instance.new("Decal")
-		decal.Name = "ArtDecal"
-		decal.Face = Enum.NormalId.Left
-		decal.Texture = "rbxassetid://138356974" -- Stock landscape texture
-		decal.Parent = painting
-
+		createPart("OfficePainting", Vector3.new(0.3, 4.5, 6), CFrame.new(center + Vector3.new(roomWidth / 2 - 0.3, 7, 0)), Color3.fromRGB(120, 90, 50), Enum.Material.Wood, folder)
 		-- Spawn Location inside the office
 		local spawn = Instance.new("SpawnLocation")
 		spawn.Name = "AuditSpawn"
@@ -214,6 +213,7 @@ function OfficeManager.EnsureEnvironment(): Folder
 		spawn.Transparency = 1
 		spawn.Duration = 0
 		spawn.Parent = folder
+		OfficeDressing.decorate(folder)
 	end
 
 	-- Cache references

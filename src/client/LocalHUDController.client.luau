@@ -10,6 +10,7 @@
 	- Real-time feedback alerts from server validation
 ]]
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -68,10 +69,10 @@ mainCanvas.Parent = screenGui
 --------------------------------------------------------------------------------
 local topBar = Instance.new("Frame")
 topBar.Name = "TopBar"
-topBar.AnchorPoint = Vector2.new(0.5, 0)
-topBar.Size = UDim2.new(0.94, 0, 0, 126)
-topBar.Position = UDim2.new(0.5, 0, 0, 8)
-topBar.BackgroundColor3 = Color3.fromRGB(15, 17, 22)
+topBar.AnchorPoint = Vector2.zero
+topBar.Size = UDim2.new(0.86, 0, 0, 113)
+topBar.Position = UDim2.fromOffset(12, 8)
+topBar.BackgroundColor3 = Color3.fromRGB(13, 22, 23)
 topBar.BackgroundTransparency = 0.2
 topBar.BorderSizePixel = 0
 topBar.Parent = mainCanvas
@@ -81,13 +82,24 @@ topCorner.CornerRadius = UDim.new(0, 8)
 topCorner.Parent = topBar
 
 local topStroke = Instance.new("UIStroke")
-topStroke.Color = Color3.fromRGB(45, 52, 65)
+topStroke.Color = Color3.fromRGB(51, 76, 68)
 topStroke.Thickness = 1.5
 topStroke.Parent = topBar
 
 local topSize = Instance.new("UISizeConstraint")
-topSize.MaxSize = Vector2.new(660, 126)
+topSize.MaxSize = Vector2.new(392, 113)
 topSize.Parent = topBar
+
+for y = 7, 106, 8 do
+	local line = Instance.new("Frame")
+	line.Name = "Scanline"
+	line.Position = UDim2.fromOffset(6, y)
+	line.Size = UDim2.new(1, -12, 0, 1)
+	line.BackgroundColor3 = Color3.fromRGB(102, 159, 135)
+	line.BackgroundTransparency = 0.94
+	line.BorderSizePixel = 0
+	line.Parent = topBar
+end
 
 local function makeReadout(name: string, y: number, height: number, textSize: number, color: Color3): TextLabel
 	local label = Instance.new("TextLabel")
@@ -105,10 +117,10 @@ local function makeReadout(name: string, y: number, height: number, textSize: nu
 end
 
 local shiftTitleLabel = makeReadout("ShiftTitle", 6, 20, 17, Color3.fromRGB(220, 225, 235))
-local timerLabel = makeReadout("TimerLabel", 28, 18, 15, Color3.fromRGB(255, 195, 80))
-local evidenceLabel = makeReadout("EvidenceLabel", 48, 18, 15, Color3.fromRGB(80, 220, 140))
-local reportsLabel = makeReadout("ReportsLabel", 68, 18, 15, Color3.fromRGB(220, 225, 235))
-local statusLabel = makeReadout("StatusLabel", 89, 33, 14, Color3.fromRGB(160, 200, 200))
+local timerLabel = makeReadout("TimerLabel", 25, 17, 15, Color3.fromRGB(255, 195, 80))
+local evidenceLabel = makeReadout("EvidenceLabel", 43, 17, 15, Color3.fromRGB(80, 220, 140))
+local reportsLabel = makeReadout("ReportsLabel", 61, 17, 15, Color3.fromRGB(220, 225, 235))
+local statusLabel = makeReadout("StatusLabel", 79, 29, 14, Color3.fromRGB(160, 200, 200))
 shiftTitleLabel.Text = "SHIFT 13 // THE NIGHT AUDIT"
 timerLabel.Text = "TIME: --:--"
 evidenceLabel.Text = "EVIDENCE: --"
@@ -118,7 +130,7 @@ statusLabel.Text = "CONNECTING TO AUDIT CONTROL..."
 local resultPanel = Instance.new("TextLabel")
 resultPanel.Name = "AuditResults"
 resultPanel.AnchorPoint = Vector2.new(0.5, 0)
-resultPanel.Position = UDim2.new(0.5, 0, 0, 142)
+resultPanel.Position = UDim2.new(0.5, 0, 0, 129)
 resultPanel.Size = UDim2.new(0.94, 0, 0, 104)
 resultPanel.BackgroundColor3 = Color3.fromRGB(15, 17, 22)
 resultPanel.BackgroundTransparency = 0.1
@@ -361,6 +373,8 @@ end
 -- Close / Cancel Button
 local closeBtn = Instance.new("TextButton")
 closeBtn.Name = "CloseButton"
+closeBtn.Modal = true
+closeBtn.Selectable = true
 closeBtn.Size = UDim2.new(1, -30, 0, 42)
 closeBtn.Position = UDim2.new(0, 15, 1, -54)
 closeBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 42)
@@ -374,6 +388,15 @@ closeBtn.Parent = terminalWindow
 local closeCorner = Instance.new("UICorner")
 closeCorner.CornerRadius = UDim.new(0, 6)
 closeCorner.Parent = closeBtn
+
+modalOverlay:GetPropertyChangedSignal("Visible"):Connect(function()
+	screenGui:SetAttribute("AuditMenuOpen", modalOverlay.Visible)
+	if modalOverlay.Visible and UserInputService:GetLastInputType().Name:find("Gamepad", 1, true) then
+		GuiService.SelectedObject = categoryButtons.Normal or closeBtn
+	elseif not modalOverlay.Visible and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(modalOverlay) then
+		GuiService.SelectedObject = nil
+	end
+end)
 
 closeBtn.Activated:Connect(function()
 	modalOverlay.Visible = false
@@ -423,6 +446,8 @@ local AUDIT_KEYS = {
 shiftStateUpdateRemote.OnClientEvent:Connect(function(state: Snapshot, notice: string?, openAudit: boolean?)
 	local previous = snapshot
 	snapshot = state
+	screenGui:SetAttribute("AuditRoundId", state.roundId)
+	screenGui:SetAttribute("AuditPhase", state.phase)
 	local movedPhase = not previous or previous.phase ~= state.phase or previous.roundId ~= state.roundId
 	if movedPhase then
 		feedbackVersion += 1
@@ -435,6 +460,7 @@ shiftStateUpdateRemote.OnClientEvent:Connect(function(state: Snapshot, notice: s
 	if not canReport(state) then
 		modalOverlay.Visible = false
 	elseif openAudit then
+		screenGui:SetAttribute("SettingsOpen", false)
 		scrollList.CanvasPosition = Vector2.zero
 		modalOverlay.Visible = true
 	end
@@ -489,7 +515,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		modalOverlay.Visible = false
 		return
 	end
-	if gameProcessed or UserInputService:GetFocusedTextBox() then
+	if gameProcessed or screenGui:GetAttribute("SettingsOpen") or UserInputService:GetFocusedTextBox() then
 		return
 	end
 	if modalOverlay.Visible then

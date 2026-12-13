@@ -10,6 +10,10 @@ local AnomalyConfig = require(ReplicatedStorage:WaitForChild("AnomalyConfig") ::
 local OfficeManager = require(script.Parent:WaitForChild("OfficeManager") :: ModuleScript)
 local RoundManager = require(script.Parent:WaitForChild("RoundManager") :: ModuleScript)
 
+local AtmosphereConfig = require(ReplicatedStorage:WaitForChild("AtmosphereConfig") :: ModuleScript)
+local FlashlightService = require(script.Parent.FlashlightService)
+local AtmosphereDirector = require(script.Parent.AtmosphereDirector)
+
 local settings = AnomalyConfig.Settings
 local rewards: { [string]: number } = {}
 for id, category in pairs(AnomalyConfig.Categories) do
@@ -51,6 +55,8 @@ local stateUpdate = getRemote("ShiftStateUpdate")
 local submitReport = getRemote("SubmitReport")
 local requestTerminal = getRemote("RequestTerminalUI")
 local requestSnapshot = getRemote("RequestShiftState")
+local flashlights = FlashlightService.start(remotesFolder)
+local updateAtmosphere = AtmosphereDirector.start(remotesFolder, AtmosphereConfig.Director)
 
 OfficeManager.EnsureEnvironment()
 OfficeManager.SetBaseline()
@@ -75,6 +81,8 @@ end
 
 local function update(now: number, forceBroadcast: boolean?)
 	local changed = RoundManager.advance(round, now, chooseAnswer)
+	flashlights.step(now, round.phase, round.id)
+	updateAtmosphere(now, round.phase, round.id)
 	if changed then
 		if round.phase == "Active" then
 			OfficeManager.ApplyAnomaly(assert(round.answer))
@@ -245,6 +253,7 @@ local function addPlayer(player: Player)
 	connected[player.UserId] = player
 	RoundManager.connect(round, player.UserId)
 	connectCharacterSpawn(player)
+	flashlights.add(player)
 	update(now, true)
 end
 
@@ -256,6 +265,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	local now = Workspace:GetServerTimeNow()
 	update(now)
 	connected[player.UserId] = nil
+	flashlights.remove(player)
 	disconnectCharacterSpawn(player.UserId)
 	RoundManager.disconnect(round, player.UserId)
 	update(now, true)
