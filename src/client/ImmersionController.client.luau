@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("AtmosphereConfig") :: ModuleScript)
+local Zones = require(ReplicatedStorage:WaitForChild("BuildingConfig") :: ModuleScript).ById
 local Audio = require(script.Parent:WaitForChild("HorrorAudio") :: ModuleScript)
 local Panel = require(script.Parent:WaitForChild("AtmospherePanel") :: ModuleScript)
 local settings = Config.Flashlight
@@ -44,11 +45,12 @@ bloom.Size = Config.Lighting.BloomSize
 bloom.Threshold = Config.Lighting.BloomThreshold
 bloom.Parent = Lighting
 
-local audio = Audio.start(Config.Audio)
+local audio = Audio.start(Config.Audio, Zones)
 local phase = "WaitingForPlayers"
 local cueLocations: { [string]: Vector3 } = {}
 for _, definition in ipairs(Config.Director.Events) do
-	cueLocations[definition.key] = Vector3.new(table.unpack(definition.position))
+	local zone = definition.room and Zones[definition.room]
+	cueLocations[definition.key] = Vector3.new(table.unpack(definition.position)) + (if zone then Vector3.new(zone.x, 0, zone.z) else Vector3.zero)
 end
 local connections: { RBXScriptConnection } = {}
 

@@ -5,6 +5,7 @@ local RoundManager = {}
 
 type Phase = "WaitingForPlayers" | "Preparation" | "Active" | "Results" | "Intermission"
 type Rules = {
+	OrientationDuration: number,
 	PreparationDuration: number,
 	ShiftDuration: number,
 	ResultsDuration: number,
@@ -18,6 +19,7 @@ export type Round = {
 	phase: Phase,
 	id: number,
 	deadline: number,
+	oriented: boolean,
 	answer: string?,
 	online: { [number]: boolean },
 	evidence: { [number]: number },
@@ -33,6 +35,7 @@ function RoundManager.new(rules: Rules, rewards: { [string]: number }): Round
 		phase = "WaitingForPlayers",
 		id = 0,
 		deadline = 0,
+		oriented = false,
 		answer = nil,
 		online = {},
 		evidence = {},
@@ -74,7 +77,7 @@ end
 local function startPreparation(round: Round, now: number)
 	round.id += 1
 	round.phase = "Preparation"
-	round.deadline = now + round.rules.PreparationDuration
+	round.deadline = now + (if round.oriented then round.rules.PreparationDuration else round.rules.OrientationDuration)
 	round.answer = nil
 	round.team = nil
 	table.clear(round.participants)
@@ -138,6 +141,7 @@ function RoundManager.advance(round: Round, now: number, chooseAnswer: () -> str
 		end
 		round.answer = chooseAnswer()
 		round.phase = "Active"
+		round.oriented = true
 		round.deadline = now + round.rules.ShiftDuration
 	elseif previous == "Active" then
 		local filed, total = reportCounts(round)
@@ -197,6 +201,7 @@ function RoundManager.snapshot(round: Round, userId: number, now: number)
 	return {
 		phase = round.phase,
 		roundId = round.id,
+		orienting = round.phase == "Preparation" and not round.oriented,
 		timeRemaining = RoundManager.secondsRemaining(round, now),
 		evidence = round.evidence[userId] or 0,
 		filed = filed,

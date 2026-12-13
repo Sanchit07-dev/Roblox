@@ -10,9 +10,9 @@
 	4. Resetting the room cleanly between shifts.
 ]]
 
-local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local OfficeDressing = require(script.Parent.OfficeDressing)
+local buildingConfig = require(ReplicatedStorage:WaitForChild("BuildingConfig") :: ModuleScript)
 local lightingConfig = require(ReplicatedStorage:WaitForChild("AtmosphereConfig") :: ModuleScript).Lighting
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -59,7 +59,7 @@ local baseline = {
 	ChairCFrame = CFrame.new(),
 	DoorCFrame = CFrame.new(),
 	PaintingCFrame = CFrame.new(),
-	LightColor = Color3.fromRGB(table.unpack(lightingConfig.FluorescentColor)),
+	LightColor = Color3.fromRGB(table.unpack(buildingConfig.Lighting.Reception)),
 	LightBrightness = lightingConfig.FluorescentBrightness,
 	TerminalColor = Color3.fromRGB(20, 20, 25),
 	TerminalScreenText = "AUDIT TERMINAL OS v1.03\nSTATUS: ONLINE\nSTANDBY FOR INPUT...",
@@ -98,27 +98,27 @@ local function createPart(name: string, size: Vector3, cf: CFrame, color: Color3
 end
 
 -- Builds a retro atmospheric 1980s audit office if one doesn't exist
-function OfficeManager.EnsureEnvironment(): Folder
-	if officeFolder and officeFolder.Parent == Workspace then
+function OfficeManager.EnsureEnvironment(building: Folder): Folder
+	if officeFolder and officeFolder.Parent == building then
 		return officeFolder
 	end
 	table.clear(restoreBaseline)
 	OfficeDressing.light()
 	auditSpawn = nil
-	local existing = Workspace:FindFirstChild("OfficeEnvironment")
+	local existing = building:FindFirstChild("Reception")
 	if existing then
-		assert(existing:IsA("Folder"), "Workspace.OfficeEnvironment must be a Folder")
+		assert(existing:IsA("Folder"), "Reception must be a Folder")
 		officeFolder = existing
 	else
 		local folder = Instance.new("Folder")
-		folder.Name = "OfficeEnvironment"
-		folder.Parent = Workspace
+		folder.Name = "Reception"
+		folder.Parent = building
 		officeFolder = folder
 
-		local center = Vector3.new(0, 5, 0)
-		local roomWidth = 28
-		local roomLength = 32
-		local roomHeight = 12
+		local center = Vector3.new(0, buildingConfig.Layout.FloorY, 0)
+		local roomWidth = buildingConfig.Layout.ReceptionWidth
+		local roomLength = buildingConfig.Layout.ReceptionDepth
+		local roomHeight = buildingConfig.Layout.Height
 
 		-- Floor (Dark industrial carpet)
 		createPart("Floor", Vector3.new(roomWidth, 1, roomLength), CFrame.new(center + Vector3.new(0, -0.5, 0)), Color3.fromRGB(35, 38, 45), Enum.Material.Fabric, folder)
@@ -197,9 +197,9 @@ function OfficeManager.EnsureEnvironment(): Folder
 		createPart("OfficeDoor", Vector3.new(5.8, 8, 0.6), CFrame.new(center + Vector3.new(0, 4, roomLength / 2)), Color3.fromRGB(75, 45, 25), Enum.Material.Wood, folder)
 
 		-- Wall Clock on North Wall
-		createPart("ClockFace", Vector3.new(3, 3, 0.3), CFrame.new(center + Vector3.new(0, 8.5, -roomLength / 2 + 0.6)), Color3.fromRGB(235, 235, 225), Enum.Material.SmoothPlastic, folder)
-		createPart("MinuteHand", Vector3.new(0.2, 1.2, 0.1), CFrame.new(center + Vector3.new(0, 8.8, -roomLength / 2 + 0.75)), Color3.fromRGB(20, 20, 20), Enum.Material.Metal, folder)
-		createPart("HourHand", Vector3.new(0.25, 0.8, 0.1), CFrame.new(center + Vector3.new(0, 8.6, -roomLength / 2 + 0.75)), Color3.fromRGB(20, 20, 20), Enum.Material.Metal, folder)
+		createPart("ClockFace", Vector3.new(3, 3, 0.3), CFrame.new(center + Vector3.new(-9, 8.5, -roomLength / 2 + 0.6)), Color3.fromRGB(235, 235, 225), Enum.Material.SmoothPlastic, folder)
+		createPart("MinuteHand", Vector3.new(0.2, 1.2, 0.1), CFrame.new(center + Vector3.new(-9, 8.8, -roomLength / 2 + 0.75)), Color3.fromRGB(20, 20, 20), Enum.Material.Metal, folder)
+		createPart("HourHand", Vector3.new(0.25, 0.8, 0.1), CFrame.new(center + Vector3.new(-9, 8.6, -roomLength / 2 + 0.75)), Color3.fromRGB(20, 20, 20), Enum.Material.Metal, folder)
 
 		-- Framed Wall Painting on East Wall
 		createPart("OfficePainting", Vector3.new(0.3, 4.5, 6), CFrame.new(center + Vector3.new(roomWidth / 2 - 0.3, 7, 0)), Color3.fromRGB(120, 90, 50), Enum.Material.Wood, folder)

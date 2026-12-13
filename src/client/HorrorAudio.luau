@@ -38,7 +38,7 @@ local function sound(parent: Instance, name: string, group: SoundGroup, range: n
 	return instance
 end
 
-function Audio.start(config: any)
+function Audio.start(config: any, zones: any)
 	local worldFolder = Instance.new("Folder")
 	worldFolder.Name = "Shift13LocalAudio"
 	worldFolder.Parent = Workspace
@@ -64,7 +64,9 @@ function Audio.start(config: any)
 	for _, def in ipairs(config.Loops) do
 		local id = configuredId(config.Assets, def.key)
 		if id then
-			local parent = if def.position then emitter(worldFolder, def.key, Vector3.new(table.unpack(def.position))) else soundFolder
+			local zone = def.room and zones[def.room]
+			local offset = if zone then Vector3.new(zone.x, 0, zone.z) else Vector3.zero
+			local parent = if def.position then emitter(worldFolder, def.key, Vector3.new(table.unpack(def.position)) + offset) else soundFolder
 			local loop = sound(parent, def.key, ambience, config.EmitterRange)
 			loop.SoundId = id
 			loop.Looped = true

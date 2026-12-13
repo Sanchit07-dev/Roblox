@@ -19,6 +19,8 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 -- Load Config & Remotes
+local BuildingConfig = require(ReplicatedStorage:WaitForChild("BuildingConfig") :: ModuleScript)
+local Catalog = require(ReplicatedStorage:WaitForChild("AnomalyCatalog") :: ModuleScript)
 local AnomalyConfig = require(ReplicatedStorage:WaitForChild("AnomalyConfig") :: ModuleScript)
 local remotesFolder = ReplicatedStorage:WaitForChild("Shift13Remotes")
 local shiftStateUpdateRemote = remotesFolder:WaitForChild("ShiftStateUpdate") :: RemoteEvent
@@ -28,6 +30,8 @@ local requestStateRemote = remotesFolder:WaitForChild("RequestShiftState") :: Re
 
 type Snapshot = {
 	phase: string,
+	orienting: boolean,
+	answerTitle: string?,
 	roundId: number,
 	timeRemaining: number,
 	evidence: number,
@@ -126,6 +130,27 @@ timerLabel.Text = "TIME: --:--"
 evidenceLabel.Text = "EVIDENCE: --"
 reportsLabel.Text = "REPORTS FILED: --"
 statusLabel.Text = "CONNECTING TO AUDIT CONTROL..."
+
+local roomTag = makeReadout("RoomIndicator", 110, 24, 13, Color3.fromRGB(160, 227, 195))
+roomTag.BackgroundColor3 = Color3.fromRGB(13, 24, 24)
+roomTag.BackgroundTransparency = 0.16
+roomTag.TextXAlignment = Enum.TextXAlignment.Center
+roomTag.Size = UDim2.new(1, -24, 0, 21)
+local roomCorner = Instance.new("UICorner")
+roomCorner.CornerRadius = UDim.new(0, 4)
+roomCorner.Parent = roomTag
+task.spawn(function()
+	local currentText = ""
+	while screenGui.Parent do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local room = if root and root:IsA("BasePart") then BuildingConfig.roomAt(root.Position.X, root.Position.Z) else nil
+		local nextText = if room then room.number.." / "..room.short else ""
+		if nextText ~= currentText then roomTag.Text = nextText; currentText = nextText end
+		roomTag.Visible = room ~= nil
+		task.wait(.23)
+	end
+end)
 
 local resultPanel = Instance.new("TextLabel")
 resultPanel.Name = "AuditResults"
@@ -238,7 +263,7 @@ winSubheader.Font = Enum.Font.Gotham
 winSubheader.TextSize = 13
 winSubheader.TextColor3 = Color3.fromRGB(150, 160, 175)
 winSubheader.TextXAlignment = Enum.TextXAlignment.Left
-winSubheader.Text = "Choose a category or press 1–7. Q closes this terminal."
+winSubheader.Text = ""
 winSubheader.TextWrapped = true
 winSubheader.Parent = terminalWindow
 
@@ -260,34 +285,52 @@ listLayout.Padding = UDim.new(0, 8)
 listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 listLayout.Parent = scrollList
 
-local categoryButtons: { [string]: TextButton } = {}
+local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "CloseButton"
+closeBtn.Modal = true
+closeBtn.Selectable = true
+closeBtn.Size = UDim2.new(1, -30, 0, 44)
+closeBtn.Position = UDim2.new(0, 15, 1, -54)
+closeBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 42)
+closeBtn.BorderSizePixel = 0
+closeBtn.Font = Enum.Font.Code
+closeBtn.TextSize = 15
+closeBtn.TextColor3 = Color3.fromRGB(200, 205, 215)
+closeBtn.Parent = terminalWindow
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.Parent = closeBtn
+
+type Step = "Kind" | "Room" | "Category" | "Confirm"
+type Choice = { button: TextButton, select: () -> () }
+local step: Step = "Kind"
+local selectedRoom: string? = nil
+local selectedCategory: string? = nil
+local choices: {Choice} = {}
 
 local function setCategoryButtonsEnabled(enabled: boolean)
-	for _, btn in pairs(categoryButtons) do
-		btn.Active = enabled
-		btn.Selectable = enabled
-		btn.AutoButtonColor = enabled
-		btn.BackgroundTransparency = enabled and 0.2 or 0.6
+	for _, choice in ipairs(choices) do
+		local button = choice.button
+		button.Interactable = enabled
+		button.Selectable = enabled
+		button.AutoButtonColor = enabled
+		button.BackgroundTransparency = if enabled then 0.1 else 0.55
 	end
+	closeBtn.Interactable = not pendingReport
 end
 
 local function canReport(state: Snapshot?): boolean
 	return state ~= nil and state.phase == "Active" and state.eligible and not state.submitted
 end
 
-local function fileReport(categoryId: string)
-	local state = snapshot
-	if not state or not modalOverlay.Visible or not canReport(state) or pendingReport then
-		return
-	end
-
+local function fileReport()
+	local state, category = snapshot, selectedCategory
+	if not state or not category or step ~= "Confirm" or not modalOverlay.Visible or not canReport(state) or pendingReport then return end
 	pendingReport = true
 	pendingVersion += 1
 	local version = pendingVersion
 	setCategoryButtonsEnabled(false)
-	submitReportRemote:FireServer(state.roundId, categoryId)
-
-	-- A throttled request has no response; let the player retry after a short wait.
+	submitReportRemote:FireServer(state.roundId, category, selectedRoom)
 	task.delay(2, function()
 		if pendingVersion == version and pendingReport then
 			pendingReport = false
@@ -296,111 +339,121 @@ local function fileReport(categoryId: string)
 	end)
 end
 
--- Generate buttons dynamically from AnomalyConfig
-for i, categoryId in ipairs(AnomalyConfig.CategoryList) do
-	local info = AnomalyConfig.Categories[categoryId]
-	if not info then continue end
+local function focusFirst()
+	if modalOverlay.Visible and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = if choices[1] then choices[1].button else closeBtn
+	end
+end
 
+local function addChoice(id: string, title: string, detail: string, activate: () -> ())
+	local i = #choices+1
 	local btn = Instance.new("TextButton")
-	btn.Name = "Btn_" .. categoryId
-	btn.Size = UDim2.new(1, -10, 0, 70)
-	btn.BackgroundColor3 = (categoryId == "Normal") and Color3.fromRGB(20, 35, 30) or Color3.fromRGB(22, 26, 34)
-	btn.BackgroundTransparency = 0.2
+	btn.Name = "Btn_" .. id
+	btn.Size = UDim2.new(1, -9, 0, if detail == "" then 48 else 66)
+	btn.BackgroundColor3 = if id=="Confirm" then Color3.fromRGB(24,66,49) else Color3.fromRGB(22, 34, 35)
 	btn.BorderSizePixel = 0
 	btn.Text = ""
 	btn.LayoutOrder = i
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0,6)
+	corner.Parent = btn
+	local name = Instance.new("TextLabel")
+	name.Font = Enum.Font.Code
+	name.TextColor3 = Color3.fromRGB(178,228,201)
+	name.BackgroundTransparency = 1
+	name.Text = ("%d  %s"):format(i,title)
+	name.TextSize = 16
+	name.TextWrapped = true
+	name.TextXAlignment = Enum.TextXAlignment.Left
+	name.Position = UDim2.fromOffset(12,3)
+	name.Size = UDim2.new(1,-24,0,if detail == "" then 42 else 29)
+	name.Parent = btn
+	if detail ~= "" then
+		local desc = Instance.new("TextLabel")
+		desc.Font = Enum.Font.Gotham
+		desc.Text = detail
+		desc.TextSize = 12
+		desc.TextWrapped = true
+		desc.TextXAlignment = Enum.TextXAlignment.Left
+		desc.TextColor3 = Color3.fromRGB(162,181,184)
+		desc.BackgroundTransparency = 1
+		desc.Position = UDim2.fromOffset(12,32)
+		desc.Size = UDim2.new(1,-24,0,30)
+		desc.Parent = btn
+	end
+	local function selectChoice()
+		if modalOverlay.Visible and not pendingReport and canReport(snapshot) then activate() end
+	end
+	btn.Activated:Connect(selectChoice)
 	btn.Parent = scrollList
-
-	local btnCorner = Instance.new("UICorner")
-	btnCorner.CornerRadius = UDim.new(0, 6)
-	btnCorner.Parent = btn
-
-	local btnStroke = Instance.new("UIStroke")
-	btnStroke.Color = (categoryId == "Normal") and Color3.fromRGB(46, 204, 113) or Color3.fromRGB(45, 55, 70)
-	btnStroke.Thickness = 1.2
-	btnStroke.Parent = btn
-
-	local nameLabel = Instance.new("TextLabel")
-	nameLabel.Name = "NameLabel"
-	nameLabel.Size = UDim2.new(1, -90, 0, 24)
-	nameLabel.Position = UDim2.new(0, 14, 0, 5)
-	nameLabel.BackgroundTransparency = 1
-	nameLabel.Font = Enum.Font.GothamBold
-	nameLabel.TextSize = 14
-	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	nameLabel.TextColor3 = (categoryId == "Normal") and Color3.fromRGB(80, 240, 140) or Color3.fromRGB(230, 235, 245)
-	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-	nameLabel.Text = string.format("%d  %s  %s", i, info.icon, info.displayName)
-	nameLabel.Parent = btn
-
-	local hintLabel = Instance.new("TextLabel")
-	hintLabel.Name = "HintLabel"
-	hintLabel.Size = UDim2.new(1, -26, 0, 36)
-	hintLabel.Position = UDim2.new(0, 14, 0, 27)
-	hintLabel.BackgroundTransparency = 1
-	hintLabel.Font = Enum.Font.Gotham
-	hintLabel.TextSize = 12
-	hintLabel.TextColor3 = Color3.fromRGB(140, 150, 165)
-	hintLabel.TextXAlignment = Enum.TextXAlignment.Left
-	hintLabel.TextWrapped = true
-	hintLabel.TextYAlignment = Enum.TextYAlignment.Top
-	hintLabel.Text = info.hint
-	hintLabel.Parent = btn
-
-	local rewardBadge = Instance.new("TextLabel")
-	rewardBadge.Name = "RewardBadge"
-	rewardBadge.Size = UDim2.new(0, 58, 0, 24)
-	rewardBadge.Position = UDim2.new(1, -68, 0, 5)
-	rewardBadge.BackgroundColor3 = Color3.fromRGB(15, 20, 28)
-	rewardBadge.BackgroundTransparency = 0.3
-	rewardBadge.Font = Enum.Font.Code
-	rewardBadge.TextSize = 12
-	rewardBadge.TextColor3 = Color3.fromRGB(255, 200, 80)
-	rewardBadge.Text = string.format("+%d PTS", info.evidenceReward)
-	rewardBadge.Parent = btn
-
-	local badgeCorner = Instance.new("UICorner")
-	badgeCorner.CornerRadius = UDim.new(0, 4)
-	badgeCorner.Parent = rewardBadge
-
-	btn.Activated:Connect(function()
-		fileReport(categoryId)
-	end)
-
-	categoryButtons[categoryId] = btn
+	table.insert(choices,{button=btn,select=selectChoice})
 end
 
--- Close / Cancel Button
-local closeBtn = Instance.new("TextButton")
-closeBtn.Name = "CloseButton"
-closeBtn.Modal = true
-closeBtn.Selectable = true
-closeBtn.Size = UDim2.new(1, -30, 0, 42)
-closeBtn.Position = UDim2.new(0, 15, 1, -54)
-closeBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 42)
-closeBtn.BorderSizePixel = 0
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 14
-closeBtn.TextColor3 = Color3.fromRGB(200, 205, 215)
-closeBtn.Text = "DISMISS / CANCEL"
-closeBtn.Parent = terminalWindow
+local function renderChoices()
+	for _, choice in ipairs(choices) do choice.button:Destroy() end
+	table.clear(choices)
+	scrollList.CanvasPosition = Vector2.zero
+	closeBtn.Text = if step == "Kind" then "CLOSE / Q" else "BACK / Q"
+	local state = snapshot
+	if not state then return end
+	if step == "Kind" then
+		winSubheader.Text = "01  /  Choose a report type"
+		addChoice("Normal","Normal","The building matches its baseline.",function()
+			selectedRoom,selectedCategory,step = nil,"Normal","Confirm"
+			renderChoices()
+		end)
+		addChoice("Anomaly","Report anomaly","Identify its room and category.",function()
+			selectedRoom,selectedCategory,step = nil,nil,"Room"
+			renderChoices()
+		end)
+	elseif step == "Room" then
+		winSubheader.Text = "02  /  Where did you see it?"
+		for _, room in ipairs(BuildingConfig.Zones) do
+			if BuildingConfig.isAccessible(room.id,state.roundId) then
+				addChoice(room.id,room.number.." / "..room.label,"",function()
+					selectedRoom,step = room.id,"Category"; renderChoices()
+				end)
+			end
+		end
+	elseif step == "Category" and selectedRoom then
+		winSubheader.Text = "03  /  "..BuildingConfig.ById[selectedRoom].label
+		local options = Catalog.categories(selectedRoom)
+		for _, id in ipairs(AnomalyConfig.CategoryList) do
+			if options[id] then
+				local category = AnomalyConfig.Categories[id]
+				addChoice(id,category.displayName,category.hint,function()
+					selectedCategory,step = id,"Confirm"; renderChoices()
+				end)
+			end
+		end
+	elseif step == "Confirm" and selectedCategory then
+		winSubheader.Text = "04  /  Review your report before filing"
+		local category = AnomalyConfig.Categories[selectedCategory]
+		local roomName = if selectedRoom then BuildingConfig.ById[selectedRoom].label.."  /  " else ""
+		addChoice("Confirm","File report",roomName..category.displayName,fileReport)
+	end
+	setCategoryButtonsEnabled(canReport(state) and not pendingReport)
+	focusFirst()
+end
 
-local closeCorner = Instance.new("UICorner")
-closeCorner.CornerRadius = UDim.new(0, 6)
-closeCorner.Parent = closeBtn
+local function goBack()
+	if pendingReport then return end
+	if step == "Kind" then modalOverlay.Visible = false; return end
+	if step == "Room" or (step == "Confirm" and not selectedRoom) then step = "Kind"
+	elseif step == "Category" then step = "Room"
+	else step = "Category" end
+	renderChoices()
+end
 
 modalOverlay:GetPropertyChangedSignal("Visible"):Connect(function()
 	screenGui:SetAttribute("AuditMenuOpen", modalOverlay.Visible)
-	if modalOverlay.Visible and UserInputService:GetLastInputType().Name:find("Gamepad", 1, true) then
-		GuiService.SelectedObject = categoryButtons.Normal or closeBtn
-	elseif not modalOverlay.Visible and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(modalOverlay) then
+	if modalOverlay.Visible then
+		focusFirst()
+	elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(modalOverlay) then
 		GuiService.SelectedObject = nil
 	end
 end)
-
-closeBtn.Activated:Connect(function()
-	modalOverlay.Visible = false
-end)
+closeBtn.Activated:Connect(goBack)
 
 --------------------------------------------------------------------------------
 -- BOTTOM QUICK-ACCESS AUDIT BUTTON (For HUD convenience)
@@ -461,29 +514,32 @@ shiftStateUpdateRemote.OnClientEvent:Connect(function(state: Snapshot, notice: s
 		modalOverlay.Visible = false
 	elseif openAudit then
 		screenGui:SetAttribute("SettingsOpen", false)
-		scrollList.CanvasPosition = Vector2.zero
-		modalOverlay.Visible = true
+		if not modalOverlay.Visible then
+			step, selectedRoom, selectedCategory = "Kind", nil, nil
+			renderChoices()
+			modalOverlay.Visible = true
+		end
 	end
 	setCategoryButtonsEnabled(canReport(state) and not pendingReport)
 
 	local title = if state.roundId == 0 then "SHIFT 13 // THE NIGHT AUDIT"
 		else string.format("SHIFT 13 // AUDIT #%02d", state.roundId)
 	shiftTitleLabel.Text = title
-	local timeLabel = PHASE_LABELS[state.phase] or state.phase
+	local timeLabel = if state.orienting then "ORIENTATION" else PHASE_LABELS[state.phase] or state.phase
 	timerLabel.Text = if state.phase == "WaitingForPlayers" then timeLabel
 		else string.format("%s  %02d:%02d", timeLabel, math.floor(state.timeRemaining / 60), state.timeRemaining % 60)
 	evidenceLabel.Text = string.format("EVIDENCE: %d", state.evidence)
 	reportsLabel.Text = string.format("REPORTS FILED: %d/%d", state.filed, state.total)
 
 	if state.phase == "Preparation" then
-		statusLabel.Text = "STATUS: CALIBRATING OFFICE BASELINE"
+		statusLabel.Text = if state.orienting then "BASELINE TOUR  /  LEARN THE ROOMS" else "PREPARATION  /  CHECK THE BASELINE"
 	elseif state.phase == "Active" then
 		if state.submitted then
 			statusLabel.Text = "STATUS: REPORT SUBMITTED — AWAITING RESULTS"
 		elseif not state.eligible then
 			statusLabel.Text = "STATUS: WAITING FOR THE NEXT SHIFT"
 		else
-			statusLabel.Text = "STATUS: INVESTIGATE AND FILE AT THE TERMINAL"
+			statusLabel.Text = "INVESTIGATE  /  FILE IN RECEPTION"
 		end
 	elseif state.phase == "Results" or state.phase == "Intermission" then
 		statusLabel.Text = "STATUS: AUDIT CLOSED"
@@ -493,14 +549,17 @@ shiftStateUpdateRemote.OnClientEvent:Connect(function(state: Snapshot, notice: s
 
 	local team, personal = state.team, state.personal
 	if team and state.answer then
-		local answer = AnomalyConfig.Categories[state.answer]
+		local room, categoryId = Catalog.decode(state.answer)
+		local category = AnomalyConfig.Categories[categoryId]
+		local answer = if room then BuildingConfig.ById[room].label.." / "..category.displayName else category.displayName
+		if state.answerTitle then answer ..= "\n"..state.answerTitle end
 		local auditResult = if team.success then "TEAM PASSED" else "TEAM DID NOT PASS"
 		local ending = if team.reason == "TimeExpired" then "TIME EXPIRED" else "REPORTING COMPLETE"
 		local yourResult = if personal
 			then string.format("YOUR REPORT: %s  |  EVIDENCE %+.0f", string.upper(personal.outcome), personal.evidenceDelta)
 			else "YOUR REPORT: NOT ELIGIBLE THIS AUDIT"
 		resultPanel.Text = string.format("%s  ·  %s\nCONDITION: %s\nCORRECT %d  /  INCORRECT %d  /  MISSED %d\n%s",
-			auditResult, ending, answer.displayName, team.correct, team.incorrect, team.missed, yourResult)
+			auditResult, ending, answer, team.correct, team.incorrect, team.missed, yourResult)
 		resultPanel.Visible = true
 	else
 		resultPanel.Visible = false
@@ -519,13 +578,12 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		return
 	end
 	if modalOverlay.Visible then
-		if input.KeyCode == Enum.KeyCode.Q then
-			modalOverlay.Visible = false
+		if input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonB then
+			goBack()
 		else
-			local categoryIndex = table.find(AUDIT_KEYS, input.KeyCode)
-			if categoryIndex then
-				fileReport(AnomalyConfig.CategoryList[categoryIndex])
-			end
+			local index = table.find(AUDIT_KEYS, input.KeyCode)
+			local choice = index and choices[index]
+			if choice then choice.select() end
 		end
 	elseif input.KeyCode == Enum.KeyCode.T then
 		requestTerminalRemote:FireServer()

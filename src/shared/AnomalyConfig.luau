@@ -22,7 +22,7 @@ AnomalyConfig.Categories = {
 		id = "Normal",
 		displayName = "Normal (No Anomaly)",
 		icon = "✅",
-		hint = "Everything in the office matches baseline specifications.",
+		hint = "No reportable change was found in the building.",
 		evidenceReward = 15,
 	},
 	ClockTime = {
@@ -36,7 +36,7 @@ AnomalyConfig.Categories = {
 		id = "FurnitureShift",
 		displayName = "Furniture Shift",
 		icon = "🪑",
-		hint = "Office chair or filing cabinet has moved, rotated, or levitated.",
+		hint = "A piece of furniture or an object has moved, rotated, or levitated.",
 		evidenceReward = 20,
 	},
 	TerminalError = {
@@ -50,22 +50,30 @@ AnomalyConfig.Categories = {
 		id = "DoorAjar",
 		displayName = "Door / Passage",
 		icon = "🚪",
-		hint = "An office door that should be shut has swung wide open into the void.",
+		hint = "A sealed service door has opened on its own.",
 		evidenceReward = 20,
 	},
 	FlickeringLight = {
 		id = "FlickeringLight",
 		displayName = "Electrical / Lights",
 		icon = "💡",
-		hint = "Ceiling lighting drifts slowly in brightness and shifts to an unnatural amber.",
+		hint = "A light or electrical device behaves differently from baseline.",
 		evidenceReward = 20,
 	},
 	PaintingChange = {
 		id = "PaintingChange",
 		displayName = "Painting / Decor",
 		icon = "🖼️",
-		hint = "Wall framed artwork has rotated upside down or morphed unnaturally.",
+		hint = "Artwork, a portrait or a wall marking has changed.",
 		evidenceReward = 20,
+	},
+	Records = {
+		id = "Records", displayName = "Signage / Records", icon = "≡",
+		hint = "A sign, calendar, or written record contradicts the baseline.", evidenceReward = 20,
+	},
+	MissingObject = {
+		id = "MissingObject", displayName = "Missing Object", icon = "□",
+		hint = "A baseline object is no longer where it belongs.", evidenceReward = 20,
 	},
 } :: { [string]: AnomalyCategory }
 
@@ -78,24 +86,17 @@ AnomalyConfig.CategoryList = {
 	"DoorAjar",
 	"FlickeringLight",
 	"PaintingChange",
-}
-
--- List of anomalies excluding "Normal" used by server RNG when picking anomalies
-AnomalyConfig.ActiveAnomalyTypes = {
-	"ClockTime",
-	"FurnitureShift",
-	"TerminalError",
-	"DoorAjar",
-	"FlickeringLight",
-	"PaintingChange",
+	"Records",
+	"MissingObject",
 }
 
 -- Base settings
 AnomalyConfig.Settings = {
-	PreparationDuration = 3,
-	ShiftDuration = 60,
+	OrientationDuration = 30,
+	PreparationDuration = 8,
+	ShiftDuration = 75,
 	ResultsDuration = 6,
-	IntermissionDuration = 6,
+	IntermissionDuration = 8,
 	MaxReportDistance = 12,
 	ReportRequestInterval = 0.5,
 	TerminalRequestInterval = 0.5,

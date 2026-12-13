@@ -7,7 +7,10 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local AnomalyConfig = require(ReplicatedStorage:WaitForChild("AnomalyConfig") :: ModuleScript)
-local OfficeManager = require(script.Parent:WaitForChild("OfficeManager") :: ModuleScript)
+local BuildingManager = require(script.Parent.BuildingManager)
+local AnomalyManager = require(script.Parent.AnomalyManager)
+local Catalog = require(ReplicatedStorage:WaitForChild("AnomalyCatalog") :: ModuleScript)
+local BuildingConfig = require(ReplicatedStorage:WaitForChild("BuildingConfig") :: ModuleScript)
 local RoundManager = require(script.Parent:WaitForChild("RoundManager") :: ModuleScript)
 
 local AtmosphereConfig = require(ReplicatedStorage:WaitForChild("AtmosphereConfig") :: ModuleScript)
@@ -15,10 +18,11 @@ local FlashlightService = require(script.Parent.FlashlightService)
 local AtmosphereDirector = require(script.Parent.AtmosphereDirector)
 
 local settings = AnomalyConfig.Settings
-local rewards: { [string]: number } = {}
-for id, category in pairs(AnomalyConfig.Categories) do
-	rewards[id] = category.evidenceReward
+local rewards: { [string]: number } = { Normal = AnomalyConfig.Categories.Normal.evidenceReward }
+for _, definition in ipairs(Catalog.Behaviors) do
+	rewards[Catalog.key(definition.room, definition.category)] = AnomalyConfig.Categories[definition.category].evidenceReward
 end
+local chosen: { id: string, room: string, category: string, title: string }? = nil
 
 local round = RoundManager.new(settings, rewards)
 local connected: { [number]: Player } = {}
@@ -58,25 +62,27 @@ local requestSnapshot = getRemote("RequestShiftState")
 local flashlights = FlashlightService.start(remotesFolder)
 local updateAtmosphere = AtmosphereDirector.start(remotesFolder, AtmosphereConfig.Director)
 
-OfficeManager.EnsureEnvironment()
-OfficeManager.SetBaseline()
-local auditSpawn = OfficeManager.GetSpawnLocation()
-local terminalPrompt = OfficeManager.GetTerminalPrompt()
+local building = BuildingManager.ensure()
+local anomalies = AnomalyManager.start(building.props)
+local auditSpawn: SpawnLocation? = building.spawn
+local terminalPrompt: ProximityPrompt? = building.prompt
 if terminalPrompt then
 	terminalPrompt.MaxActivationDistance = settings.MaxReportDistance
 	terminalPrompt.Enabled = false
 end
 
 local function chooseAnswer(): string
-	if rng:NextNumber() >= settings.AnomalyProbability then
-		return "Normal"
-	end
-	local categories = AnomalyConfig.ActiveAnomalyTypes
-	return categories[rng:NextInteger(1, #categories)]
+	chosen = if rng:NextNumber() < settings.AnomalyProbability
+		then Catalog.pick(round.id, rng:NextNumber(), BuildingConfig.isAccessible) else nil
+	local definition = chosen
+	return if definition then Catalog.key(definition.room, definition.category) else "Normal"
 end
 
 local function sendState(player: Player, now: number, notice: string?, openAudit: boolean?)
-	stateUpdate:FireClient(player, RoundManager.snapshot(round, player.UserId, now), notice, openAudit)
+	local snapshot = RoundManager.snapshot(round, player.UserId, now)
+	local definition = chosen
+	snapshot.answerTitle = if snapshot.answer and definition then definition.title else nil
+	stateUpdate:FireClient(player, snapshot, notice, openAudit)
 end
 
 local function update(now: number, forceBroadcast: boolean?)
@@ -84,11 +90,9 @@ local function update(now: number, forceBroadcast: boolean?)
 	flashlights.step(now, round.phase, round.id)
 	updateAtmosphere(now, round.phase, round.id)
 	if changed then
-		if round.phase == "Active" then
-			OfficeManager.ApplyAnomaly(assert(round.answer))
-		else
-			OfficeManager.SetBaseline()
-		end
+		building.doors.setShift(round.id)
+		local definition = chosen
+		anomalies.apply(if round.phase == "Active" and definition then definition.id else nil)
 		if terminalPrompt then
 			terminalPrompt.Enabled = round.phase == "Active"
 		end
@@ -135,19 +139,21 @@ local function terminalAccessError(player: Player): string?
 		or not root or not root:IsA("BasePart") then
 		return "Wait for your character to respawn before using the terminal."
 	end
-	if not ((root.Position - screen.Position).Magnitude <= settings.MaxReportDistance) then
-		return "Approach the physical audit terminal to file your report."
+	local room = BuildingConfig.roomAt(root.Position.X, root.Position.Z)
+	if not room or room.id ~= "Reception" or not ((root.Position - screen.Position).Magnitude <= settings.MaxReportDistance) then
+		return "Return to the audit terminal in Reception to file your report."
 	end
 	return nil
 end
 
-submitReport.OnServerEvent:Connect(function(player: Player, roundId: unknown, category: unknown)
+submitReport.OnServerEvent:Connect(function(player: Player, roundId: unknown, category: unknown, room: unknown)
 	local now = Workspace:GetServerTimeNow()
 	if not acceptRequest(player, lastReport, settings.ReportRequestInterval, now) then
 		return
 	end
 	update(now)
-	local message = RoundManager.fileReport(round, player.UserId, roundId, category, now, terminalAccessError(player))
+	local key, invalid = Catalog.reportKey(room, category, round.id, BuildingConfig.isAccessible)
+	local message = invalid or RoundManager.fileReport(round, player.UserId, roundId, key, now, terminalAccessError(player))
 	if message then
 		sendState(player, now, message)
 	else
