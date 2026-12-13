@@ -14,6 +14,24 @@ A cooperative Roblox observation horror game for 1–4 players. Memorize the off
 
 Anyone connecting after Active begins waits for the next audit. Reconnecting to the same server does not restore a forfeited reporting slot or erase a filed report. Resetting your character keeps eligibility and submission status intact. If everyone leaves, the server settles any accepted reports, restores the office, and returns to standby. Evidence is kept by Roblox user ID in server memory and is lost when you move to another server or that server closes.
 
+## Milestone 7 controls
+
+- **Flashlight.** Press **F**, press gamepad **Y**, or use the light button. Each player gets their own 45-stud, 55° cone. The server owns the on/off state and charge. A full battery lasts about 180 seconds of continuous investigation. Preparation and Intermission recharge it at 2.75 percentage points per second. The indicator warns at 20%. The office remains readable with the light off.
+- **Settings.** Press **G**, click the left stick on a gamepad, or select **Settings**. You can change the camera, disable motion, reduce effects, select Low/Medium/High graphics, adjust ambience and effects separately, or mute both. The camera starts in first person, and the terminal releases the cursor while its menu is open.
+- **Atmosphere.** The desk, fixtures, artwork and office details are procedural. The surroundings keep their baseline appearance each audit. The director spaces out audio-only cues and raises their frequency and gain over shifts 1–12. It does not modify the clues. Shift 13 has no signature encounter in this build.
+
+`src/shared/AtmosphereConfig.luau` controls the flashlight, battery, lighting, audio and cue progression. Set `Flashlight.ConsumeBattery = false` for a full battery throughout the playtest. Graphics, sound and camera preferences are local to the game session.
+
+### Audio assets
+
+The audio system ships **silent**. The asset slots in `AtmosphereConfig.Audio.Assets` are blank because there were no verified, permissioned audio assets in the repository.
+
+1. Import audio you own or are licensed to use into Roblox. Confirm the experience can use each approved asset. [Roblox audio assets and permissions](https://create.roblox.com/docs/sound/assets)
+2. Set each desired slot to its approved `rbxassetid://<ID>`. Use seamless loops for the seven background emitters, quiet one-shots up to three seconds for the director, and short clips for the two flashlight switches.
+3. Rebuild or sync with Rojo, then playtest from inside the office. Check that you can hear the intended layers, that each volume control works independently, and that no cues spill into Results.
+
+The background emitters cover fluorescent hum, ventilation, drone, machinery, clock, electrical buzz and terminal fan. The director uses footsteps, knocks, metallic impacts, door creaks, interference, whispers and a single telephone ring. Blank or malformed IDs are skipped.
+
 ## Project layout
 
 ```text
@@ -24,14 +42,23 @@ Roblox/
 ├── TESTING.md
 ├── src/
 │   ├── client/
+│   │   ├── AtmospherePanel.luau
+│   │   ├── HorrorAudio.luau
+│   │   ├── ImmersionController.client.luau
 │   │   └── LocalHUDController.client.luau
 │   ├── server/
+│   │   ├── AtmosphereDirector.luau
+│   │   ├── FlashlightBattery.luau
+│   │   ├── FlashlightService.luau
+│   │   ├── OfficeDressing.luau
 │   │   ├── OfficeManager.luau
 │   │   ├── PrototypeController.server.luau
 │   │   └── RoundManager.luau
 │   └── shared/
-│       └── AnomalyConfig.luau
+│       ├── AnomalyConfig.luau
+│       └── AtmosphereConfig.luau
 └── tests/
+    ├── FlashlightBattery.test.luau
     └── RoundManager.test.luau
 ```
 

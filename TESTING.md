@@ -61,3 +61,41 @@ Run each case from a freshly built place. Use the **Server & Clients** testing m
 21. **Request limits and character validity.** Repeatedly press **T** and the HUD button, then file nearby. Check that only allowed requests affect the view and a valid report can still be filed. Reset while the category menu is open and attempt to file before respawn. Expect no report recorded.
 
 **Remaining acceptance:** Confirm a real Roblox account rejoining the same hosted test server, with another player keeping the audit active, and touch gestures on a physical phone. The checklist above remains the regression checklist for future changes.
+
+## Milestone 7
+
+### Automated checks
+
+```sh
+luau tests/FlashlightBattery.test.luau
+luau tests/RoundManager.test.luau
+luau-analyze src/shared/*.luau src/server/FlashlightBattery.luau src/server/RoundManager.luau tests/*.luau
+(set -e; for script in src/*/*.luau tests/*.luau; do luau-compile "$script" >/dev/null; done)
+rojo build -o build/Shift13.rbxlx
+rojo sourcemap -o build/sourcemap.json
+```
+
+The 13 battery assertions cover the 180-second depletion rate, phase boundaries, off-state consumption, recharge, caps, low warning reachability, and the battery bypass. The 14 existing round tests guard multiplayer eligibility, scoring, and result privacy.
+
+### Studio checks executed
+
+- Desktop solo Play started in first person. **F** toggled the light and the beam stayed aligned with the camera. The **E** prompt opened the terminal with the mouse released. Selecting **Normal** with the mouse awarded +15 Evidence and immediately restored first-person cursor capture.
+- Two Studio clients saw each other's spotlights and both filed independently. A disposable configuration shortened the battery and cue timers to verify the amber warning, depletion shutoff, no drain while off or in Results, recharge during Intermission, and flashlight use after respawn. The same run checked cue spacing and phase gating, and confirmed that cues left the Normal office unchanged.
+- Studio checked all six anomaly mutations and their baseline resets. The door lever and chair backrest followed their moving props. The office still generated once.
+- Desktop Settings changed separate ambience and effects group levels, mute, Low graphics, reduced effects, camera motion, and a third-person camera distance. The iPhone 17 Pro landscape simulator toggled the light. The gamepad Y binding was exercised using Studio virtual input. The phone run exposed overlap with the default touch controls, which the touch layout now avoids by moving both buttons upward.
+- No gameplay script errors remained in the passing Studio run. Studio did emit network warnings when fetching Roblox avatar assets. Audio slots remain empty, so audible playback and permission checks require approved assets.
+
+**Pending acceptance:** Confirm the revised touch layout and settings interaction on a physical phone, test on a physical controller, collect performance numbers on lower-end devices, and listen to all layers with permissioned audio. The hosted, same-account reconnect check from Milestone 6 also remains open.
+
+### Studio acceptance checklist
+
+1. Toggle the light with **F**, the screen button, and **Y** on a controller. Turn the camera horizontally and vertically with the light on and compare the beam direction across two clients.
+2. Keep the light on in Active, then wait through Results, Intermission and Preparation. Confirm only Active consumes charge, Results holds it, and the other two timed phases recharge it. Leave the light off during Active and confirm the balance holds.
+3. For a short battery test, set `Flashlight.DrainSeconds` temporarily to 9 in a disposable place. Check the amber warning, depletion turning off the beam, and red empty indicator. Restore normal settings afterward.
+4. Reset a character with its light on. Confirm the beam switches off and that the new character can toggle it. Repeat after the next audit and confirm one local beam and at most one beam per teammate.
+5. Use the phone simulator, a physical phone, and a controller to open Settings, choose a report, and return to the investigation. Confirm the mobile light button and the controller bindings still work after respawn.
+6. Configure approved asset IDs before testing playback. Balance the four continuous layers and three spatial loops. Check the flashlight switches and each director cue. Confirm the independent sliders and mute, smooth phase gain, maximum one cue at a time, and silence from director cues after Active ends.
+7. Run early and late audits. Confirm later director tiers schedule cues more frequently and that a cosmetic cue cannot change any reportable clue. Check Output during multiple phase transitions and client departures.
+8. Trigger every anomaly and compare it with the baseline. Check the moving chair and door attachments, clock markers and hands, CRT, fluorescent fixture, and framed artwork. Confirm all six conditions remain identifiable with the flashlight off.
+9. File one correct Normal report and one correct anomaly report in first person. Verify mouse selection, report range, evidence, and that the cursor recaptures when the menu closes. In multiplayer, verify the first report never ends the audit early.
+10. Compare Low, Medium and High. Verify Low turns off bloom and shadows, High adds shadows to the local beam, and reduced effects remove sway and bloom. Check third person, the motion toggle, and frame rate on a lower-end phone.
