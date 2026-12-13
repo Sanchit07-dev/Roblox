@@ -138,3 +138,34 @@ See [BUILDING.md](BUILDING.md) for the floor plan, tuning, and the complete list
 4. **Investigation.** Verify the first 30 seconds have no active anomaly. Observe normal transitions and synchronized 75-second timers. Check a late join during Active and confirm the player is eligible only on the next audit. Verify no locked-room behavior is selected.
 5. **Reporting.** Return to Reception. Open the terminal with its prompt and quick-access button. File Normal, then test an anomaly through room, category, and confirmation. Check the Back action, wrong room, wrong category, invalid pair, duplicate, and proximity. Verify the first report leaves teammates free to investigate and results reveal the selected room only after the shift.
 6. **Accessibility and atmosphere.** Compare room names while moving. Toggle the flashlight in every wing and check charge over multiple investigations. With approved IDs, test spatial sound in each room and mute/volume routing. Enter rooms, submit reports, and use Settings on physical mobile and controller hardware. Review performance and Output after several cycles and reconnects.
+
+## Milestone 9
+
+Milestone 9 uses Milestone 8 commit `62a1c31` as its base. The local and remote histories had no separate Milestone 8.5 branch or tag when checked. The hosted account and human multiplayer checks recorded above remain separate from these local results.
+
+### Automated checks executed
+
+- `luau tests/SessionSurvival.test.luau` passed. It checks solo and four-player threat normalization, incorrect and missed reports, clamping and level thresholds, one settlement per audit, encounter cooldown and limits, override and escape deadlines, victory and defeat, replay, timing tiers, and stale audit IDs.
+- The 14 round regression tests, the 19-behavior building and composite-report checks, and 16 flashlight battery checks passed. Standalone Luau analysis passed for the pure modules and tests. All Luau files compiled, and Rojo built the place and generated its sourcemap.
+
+### Studio checks executed
+
+- **Production audit and HUD.** Solo Play spawned in Reception with 100 health and 0 threat. The actual terminal flow accepted a Normal report during a furniture anomaly, closed the terminal, and showed the incorrect result with 15 threat.
+- **Solo Shift 13 and replay.** A disposable build shortened the phase timers and used a deterministic Normal audit. It kept the answer private during Active, awarded +15 Evidence, and advanced through all 12 ordinary shifts. The native Room 13 prompt opened the exit and spawned the Auditor outside the exclusion radius. The native exit prompt registered evacuation and showed Victory. Replay locked Room 13, closed the exit, reset health, threat and Evidence, and allocated fresh IDs.
+- **Pursuit, hiding, and elimination.** In a forced hostile window, a solid corridor wall blocked detection. The shelter prompt hid and anchored the player, and a second interaction released them. Once the player entered the hall, the Auditor moved to pursue and dealt 35 damage. A second hit was blocked inside the damage cooldown. The first run found that an engine character reload could bypass elimination. The rerun confirmed that replacing the character during pursuit leaves the player eliminated, parks the new avatar, removes the Auditor, and ends the solo session in Defeat.
+- **Four-client finale.** Four Studio clients filed independently with the answer hidden until Results. The Normal audit awarded +15 each. The Room 13 override enabled a shared exit, all four evacuated in sequence, and the first player out spectated a survivor. Shared Victory contained four escapes and the correct team Evidence. Replay reset world and player state and issued fresh IDs. Roblox's built-in legacy chat script logged a `CoreGuiChatConnections` startup error for one client. All gameplay assertions completed before the fixture's final Output assertion flagged that error.
+- **Blocked route recovery.** A navigator stayed outside the closed Break Room and initially stalled at the jamb of the opened door. Increasing the path agent's clearance and tightening waypoint tolerance fixed the stall. The same navigator remained outside with the door closed, then reached within 0.38 studs of its target after the door opened.
+- **Final timer.** A disposable run shortened the session and left the override untouched. Expiration produced Defeat with no exit prompt and no lingering entity.
+- **Phone simulator.** The 750 × 381 iPhone 17 Pro landscape viewport showed the health and threat meters. Simulated touch opened Settings, enabled Reduced Effects, disabled bloom, and closed Settings. Studio's default viewport was restored.
+
+**Pending hosted and hardware acceptance:** Human pacing and balance, an eliminated account rejoining the same hosted server, contested shelter occupancy, physical phone and controller interactions, target device profiling, and audible warnings and ambience with approved assets.
+
+### Acceptance checklist
+
+1. **Audit balance.** Complete correct Normal and anomaly reports, wrong reports, and timeouts in solo and with four real players. Compare threat after Results, verify every player's Evidence, and measure the longest walk from the far rooms back to the CRT.
+2. **Encounters and navigation.** Move through doors while the Auditor is in pursuit, close a door with a teammate or the Auditor in its path, and block a route after a chase starts. Verify that the Auditor repaths or disengages, that only one entity is present, and that the next audit starts with its full timer.
+3. **Survival and spectator.** Try one shelter with two players, disconnect while occupying it, let it expire, and test retries. Eliminate one player while others remain. Cycle the spectator camera and confirm the eliminated account cannot report or use a final objective after reconnecting to the same hosted server.
+4. **Finale.** Complete the override and evacuation solo and with a team split across rooms. Try using the exit before the override, entering the final corridor from either side, timing out with nobody escaped, and timing out after one teammate has escaped. Check the individual and team outcomes.
+5. **Replay and accessibility.** Replay multiple sessions without restarting the server and inspect Output and the instance tree. On a physical phone and controller, check the prompts, spectator buttons, replay focus, HUD readability, Settings, and reduced effects. Record performance on representative hardware and verify the warning and ambient mix with approved assets.
+
+[Full walkthrough and pacing notes](PLAYTEST.md)

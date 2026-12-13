@@ -32,4 +32,7 @@ for _ = 1, 12 do
 	charge = Battery.integrate(charge, false, "Preparation", 3, rules)
 end
 assert(lowReached, "Normal round timings must allow the low-battery warning to appear")
-print("13 flashlight battery checks passed")
+near(Battery.integrate(72, true, "Encounter", 18, rules), 62)
+near(Battery.integrate(72, true, "FinalOverride", 18, rules), 62)
+near(Battery.integrate(72, true, "FinalEscape", 18, rules), 62)
+print("16 flashlight battery checks passed")

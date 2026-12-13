@@ -30,7 +30,7 @@ The repeating side doors are ordinary sliding doors. Use the door prompt on eith
 
 ## Reporting and pacing
 
-Start with a 30-second baseline orientation, then investigate for up to 75 seconds. Later preparation and intermission each last eight seconds. A shift has a 75% chance of one anomaly. At the physical terminal in Reception, choose **Normal** or **Report anomaly**, then choose the room and category for anomalies and confirm. Invalid or inaccessible combinations are rejected. Valid reports require the correct room and category to earn 20 Evidence, Normal earns 15, and incorrect reports deduct up to five. The full answer and behavior name appear at Results.
+Start with a 30-second baseline orientation. Milestone 9 uses 52-, 49-, and 47-second investigation limits. The final shift sends players to the Room 13 override and the emergency exit at Reception. See [PLAYTEST.md](PLAYTEST.md) for session timing and survival fixtures. A shift has a 75% chance of one anomaly. At the physical terminal in Reception, choose **Normal** or **Report anomaly**, then choose the room and category for anomalies and confirm. Invalid or inaccessible combinations are rejected. Valid reports require the correct room and category to earn 20 Evidence, Normal earns 15, and incorrect reports deduct up to five. The full answer and behavior name appear at Results.
 
 ## Anomaly catalog
 
