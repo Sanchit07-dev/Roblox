@@ -8,8 +8,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("AtmosphereConfig") :: ModuleScript)
-local Audio = require(script.Parent.HorrorAudio)
-local Panel = require(script.Parent.AtmospherePanel)
+local Audio = require(script.Parent:WaitForChild("HorrorAudio") :: ModuleScript)
+local Panel = require(script.Parent:WaitForChild("AtmospherePanel") :: ModuleScript)
 local settings = Config.Flashlight
 local player = Players.LocalPlayer
 local gui = player:WaitForChild("PlayerGui"):WaitForChild("Shift13HUD") :: ScreenGui
@@ -18,7 +18,7 @@ local toggle = remotes:WaitForChild("SetFlashlight") :: RemoteEvent
 local aim = remotes:WaitForChild("FlashlightAim") :: UnreliableRemoteEvent
 local cues = remotes:WaitForChild("AtmosphereCue") :: RemoteEvent
 
-local preferences: Panel.Preferences = {
+local preferences = {
 	ambient = Config.Audio.AmbienceVolume,
 	effects = Config.Audio.EffectsVolume,
 	muted = Config.Audio.Muted,
