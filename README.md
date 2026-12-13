@@ -1,110 +1,67 @@
-# SHIFT 13: The Night Audit 🏢🕯️
+# SHIFT 13: The Night Audit
 
-> **Platform:** Roblox  
-> **Genre:** Cooperative Psychological Horror / Observation  
-> **Target Party Size:** 1–4 Players  
-> **Target Session Length:** 8–12 Minutes per Shift Cycle  
+A cooperative Roblox observation horror game for 1–4 players. Memorize the office in its baseline condition, investigate the shared room, and file one report at the Audit Terminal. Report **Normal** if the room matches the baseline, or choose the specific anomaly involving the clock, furniture, terminal, door, lights, or painting.
 
----
+## Playing an audit
 
-## 📖 Overview
+1. **Waiting for players.** The office stays at baseline until someone connects.
+2. **Preparation (3 seconds).** Inspect the baseline. Everyone connected at the end of preparation is eligible.
+3. **Active (60 seconds).** Everyone investigates the same condition. Each eligible player reports independently. Approach the desk and hold **E** at its prompt, use the HUD’s **Audit Terminal** button, or press **T**. Select a category with the mouse, tap it, or press **1–7**. Press **Q** or use **Dismiss** to close the menu. Both terminal entry points require a living character within 12 studs, and the server checks range again when accepting a report.
+4. **Results (6 seconds).** The audit closes when every still-eligible player has filed, or when time expires. The condition, individual result, Evidence change, and team totals appear together. A report gets +20 for a correct anomaly, +15 for a correct Normal report, or up to −5 if incorrect. A missed report is worth 0 and balances stay at or above zero.
+5. **Intermission (6 seconds).** Your result and the team totals stay visible during the countdown. The next preparation starts if players are still connected.
 
-*SHIFT 13: The Night Audit* is an observation horror game built in Luau. Players assume the role of night shift auditors assigned to monitor and inspect an unsettling 1980s corporate office. Your job is simple: memorise the baseline environment, explore the office during each shift, identify anomalies before time expires, and log your findings at the central Audit Terminal.
+**Team success** requires at least one correct report, zero incorrect reports, and zero missed reports. Disconnecting without filing excuses the player from the current audit. A filed report stays in the totals and is scored even if its author disconnects. The HUD denominator counts the filed reports plus anyone still expected to file.
 
-If the office matches the baseline, certify the shift as **Normal**. If an anomaly has manifested, diagnose and report the **exact category** to secure Evidence points and survive the night.
+Anyone connecting after Active begins waits for the next audit. Reconnecting to the same server does not restore a forfeited reporting slot or erase a filed report. Resetting your character keeps eligibility and submission status intact. If everyone leaves, the server settles any accepted reports, restores the office, and returns to standby. Evidence is kept by Roblox user ID in server memory and is lost when you move to another server or that server closes.
 
----
+## Project layout
 
-## 📂 Project Architecture
-
-```
+```text
 Roblox/
+├── .gitignore
+├── default.project.json
 ├── README.md
-└── src/
-    ├── shared/
-    │   └── AnomalyConfig.luau              -- Master category dictionary, rewards, & shift constants
-    ├── server/
-    │   ├── OfficeManager.luau              -- 3D procedural office builder, prop baseline & mutation logic
-    │   └── PrototypeController.server.luau -- Master server authority, shift lifecycle & validation
-    └── client/
-        └── LocalHUDController.client.luau  -- Retro CRT HUD, ProximityPrompt modal & dynamic menu
+├── TESTING.md
+├── src/
+│   ├── client/
+│   │   └── LocalHUDController.client.luau
+│   ├── server/
+│   │   ├── OfficeManager.luau
+│   │   ├── PrototypeController.server.luau
+│   │   └── RoundManager.luau
+│   └── shared/
+│       └── AnomalyConfig.luau
+└── tests/
+    └── RoundManager.test.luau
 ```
 
-### Roblox Studio Hierarchy Mapping
+Rojo maps client code to `StarterPlayer.StarterPlayerScripts`, server code to `ServerScriptService`, and shared configuration to `ReplicatedStorage`. The server creates `Workspace.OfficeEnvironment` and the `ReplicatedStorage.Shift13Remotes` folder when it starts. The answer lives in the round module’s server state. During Active, the replicated world shows the clues and the HUD gets attendance totals and each player’s own submission status and Evidence.
 
-| File Path in Repo | Roblox Studio Location | Instance Type | Purpose |
-| :--- | :--- | :--- | :--- |
-| `src/shared/AnomalyConfig.luau` | `ReplicatedStorage.AnomalyConfig` | `ModuleScript` | Single source of truth for categories & parameters |
-| `src/server/OfficeManager.luau` | `ServerScriptService.OfficeManager` | `ModuleScript` | Physical office generation & prop mutations |
-| `src/server/PrototypeController.server.luau` | `ServerScriptService.PrototypeController` | `Script` | Authoritative shift loop, anti-cheat validation |
-| `src/client/LocalHUDController.client.luau` | `StarterGui.Shift13HUD.LocalHUDController` | `LocalScript` | Player HUD, category selection modal & audio cues |
-| *Auto-Generated Network Remotes* | `ReplicatedStorage.Shift13Remotes` | `Folder` | Network events: `ShiftStateUpdate`, `SubmitReport`, `OpenTerminalUI` |
+## macOS setup
 
----
+1. Install and sign in to Roblox Studio. Download the macOS archive for your chip (Apple Silicon `aarch64` or Intel `x86_64`) from the [official Rojo releases](https://github.com/rojo-rbx/rojo/releases). Extract the binary and put it on your `PATH`. For example, from the directory containing the extracted binary:
 
-## 🔍 Milestone 5: Anomaly Variety & Specific Identification
+   ```sh
+   mkdir -p "$HOME/.local/bin"
+   install -m 755 ./rojo "$HOME/.local/bin/rojo"
+   export PATH="$HOME/.local/bin:$PATH"
+   rojo --version
+   ```
 
-### 1. Specific Anomaly Reporting
-Instead of a basic binary "Yes / No" button, the reporting terminal features a modal dialog with specific categories:
-- **Normal (No Anomaly)** — Confirm everything is standard baseline.
-- **Clock / Time** (`ClockTime`) — Wall clock spinning out of control or frozen at impossible hours.
-- **Furniture Shift** (`FurnitureShift`) — Office chair levitating or filing cabinet displaced across the room.
-- **Terminal Glitch** (`TerminalError`) — CRT screen flashing blood-red static and override errors.
-- **Door / Passage** (`DoorAjar`) — Heavy office door cracked wide open into the pitch black abyss.
-- **Electrical / Lights** (`FlickeringLight`) — Fluorescent fixture violently flickering with ominous amber tint.
-- **Painting / Decor** (`PaintingChange`) — East wall artwork inverted upside down with tainted hues.
+   Add the `export PATH` line to your shell startup file if you want the command available in new Terminal windows. Install the matching Studio plugin with `rojo plugin install`, then restart Studio. [Rojo installation guide](https://rojo.space/docs/v7/getting-started/installation/)
 
-### 2. Server Authority & Anti-Exploit Security
-- The server secretly picks and stores the current anomaly (`currentAnomaly`) in memory.
-- The client only submits a hypothesis string (`reportedCategory`).
-- The server validates:
-  1. Is the payload a valid string within `AnomalyConfig`?
-  2. Is the shift state currently `"Active"`?
-  3. Has the player already submitted a report for this shift? (Prevents brute-force spamming).
-- Only correct identifications award Evidence (`+15` to `+20` PTS).
-- Incorrect reports apply an Evidence penalty (`-5` PTS) and register an Audit Strike.
+2. From the repository root, build and open a local place:
 
-### 3. Dual Interaction
-- **Physical In-World Terminal:** Walk up to the desk terminal and trigger the `ProximityPrompt` (`[E] Audit Terminal`).
-- **HUD Quick-Access:** Convenient HUD button (`💻 AUDIT TERMINAL`) designed for mobile, testing, and accessibility.
+   ```sh
+   mkdir -p build
+   rojo build -o build/Shift13.rbxlx
+   open -a RobloxStudio build/Shift13.rbxlx
+   ```
 
----
+   A built place can run without a live Rojo connection. Use the generated file or a fresh empty place for sync. A previously hand-imported place can contain older copies of the same scripts.
 
-## 🕹️ Testing Checklist
+3. For live editing, run `rojo serve` from the repository root and leave it running. Open the **Rojo** plugin in Studio and connect to `localhost:34872` (or the address printed in the terminal). [Rojo setup guide](https://rojo.space/docs/v7/getting-started/new-game/)
 
-1. **Launch Roblox Studio Playtest (F5)**:
-   - Ensure the office spawns in `Workspace.OfficeEnvironment`.
-   - Verify top HUD shows `SHIFT 13 // AUDIT #1 [PREPARATION]` then transitions to `[ACTIVE]`.
-2. **Explore & Inspect the Office**:
-   - Check the wall clock on the North wall.
-   - Check the office chair behind the desk and the filing cabinet in the corner.
-   - Check the terminal display screen on the desk.
-   - Check the door in the South wall.
-   - Check the ceiling fluorescent light fixture.
-   - Check the framed artwork on the East wall.
-3. **Interact with the Terminal**:
-   - Walk to the desk and hold **[E]** on the monitor, or click the **💻 AUDIT TERMINAL** button on screen.
-   - Verify the retro category menu appears with icons, labels, hints, and potential evidence rewards.
-4. **Test Correct Report**:
-   - Select the matching anomaly (or "Normal" if nothing changed).
-   - Verify green banner appears: `VERIFIED! Correctly identified: [...] (+20 Evidence)`.
-   - Evidence counter increases and shift transitions to `[COMPLETED]`.
-5. **Test Inaccurate Report**:
-   - In a subsequent shift, deliberately pick an incorrect category.
-   - Verify red banner appears: `AUDIT FAILED! Reported [...], but actual phenomenon was [...] (-5 Evidence)`.
-   - Evidence score is penalized (minimum 0) and shift transitions to `[FAILED]`.
-6. **Test Rate-Limit / Anti-Spam**:
-   - Attempt to click another category after submitting.
-   - Verify buttons lock out until the next shift begins.
+4. For a solo check, choose **Test** and press **F5**. For co-op, choose **Server & Clients** in Studio’s testing-mode dropdown, set the client count to **2** or **4**, then press **Play** or **F7**. Use **End Session** to close the local server and all clients. Function-key behavior on macOS may require **Fn**. [Roblox Studio testing modes](https://create.roblox.com/docs/studio/testing-modes)
 
----
-
-## 💡 Practical Monetization Advice for Solo Horror Developers
-
-1. **Evidence Multipliers (Gamepasses)**:
-   - *Senior Auditor Clearance* (2x Evidence gain).
-   - Sells well because horror players love unlocking cosmetic equipment faster without breaking game balance.
-2. **Cosmetic Sanity & Flashlights**:
-   - Vintage 1980s heavy-duty brass flashlight, UV blacklight lens, or retro cassette voice recorders.
-3. **Audio Cassette / Lore Tapes**:
-   - Collectible audio logs scattered in rare shifts that reveal why Shift 13 was quarantined.
+See [TESTING.md](TESTING.md) for automated commands and the Studio acceptance checklist.

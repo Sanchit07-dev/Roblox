@@ -1,3 +1,8 @@
 .DS_Store
 *.tmp
 *.log
+/build/
+*.rbxl
+*.rbxlx
+/*.sourcemap.json
+/sourcemap.json
