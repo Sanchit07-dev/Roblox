@@ -1,7 +1,7 @@
 --!strict
 --[[
 	AnomalyConfig.luau
-	Shared configuration module for SHIFT 13: The Night Audit (Milestone 5)
+	Shared configuration module for SHIFT 13: The Night Audit (Milestone 6)
 	
 	Defines the master list of anomaly categories, display names, descriptions,
 	and reward parameters used by both Server (validation) and Client (HUD reporting).
@@ -57,7 +57,7 @@ AnomalyConfig.Categories = {
 		id = "FlickeringLight",
 		displayName = "Electrical / Lights",
 		icon = "💡",
-		hint = "Ceiling lighting flickers erratically with unnatural tint or hum.",
+		hint = "Ceiling lighting drifts slowly in brightness and shifts to an unnatural amber.",
 		evidenceReward = 20,
 	},
 	PaintingChange = {
@@ -92,8 +92,14 @@ AnomalyConfig.ActiveAnomalyTypes = {
 
 -- Base settings
 AnomalyConfig.Settings = {
-	ShiftDuration = 60, -- Length of audit in seconds
-	IntermissionDuration = 6, -- Rest period between shifts
+	PreparationDuration = 3,
+	ShiftDuration = 60,
+	ResultsDuration = 6,
+	IntermissionDuration = 6,
+	MaxReportDistance = 12,
+	ReportRequestInterval = 0.5,
+	TerminalRequestInterval = 0.5,
+	SnapshotRequestInterval = 1,
 	IncorrectPenalty = 5, -- Evidence deducted for inaccurate report
 	AnomalyProbability = 0.75, -- 75% chance an anomaly occurs; 25% normal
 }

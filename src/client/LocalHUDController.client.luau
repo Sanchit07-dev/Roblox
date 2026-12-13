@@ -12,7 +12,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
@@ -23,7 +22,26 @@ local AnomalyConfig = require(ReplicatedStorage:WaitForChild("AnomalyConfig") ::
 local remotesFolder = ReplicatedStorage:WaitForChild("Shift13Remotes")
 local shiftStateUpdateRemote = remotesFolder:WaitForChild("ShiftStateUpdate") :: RemoteEvent
 local submitReportRemote = remotesFolder:WaitForChild("SubmitReport") :: RemoteEvent
-local openTerminalRemote = remotesFolder:WaitForChild("OpenTerminalUI") :: RemoteEvent
+local requestTerminalRemote = remotesFolder:WaitForChild("RequestTerminalUI") :: RemoteEvent
+local requestStateRemote = remotesFolder:WaitForChild("RequestShiftState") :: RemoteEvent
+
+type Snapshot = {
+	phase: string,
+	roundId: number,
+	timeRemaining: number,
+	evidence: number,
+	filed: number,
+	total: number,
+	eligible: boolean,
+	submitted: boolean,
+	answer: string?,
+	personal: { outcome: string, evidenceDelta: number }?,
+	team: { correct: number, incorrect: number, missed: number, success: boolean, reason: string }?,
+}
+
+local snapshot: Snapshot? = nil
+local pendingReport = false
+local pendingVersion = 0
 
 --------------------------------------------------------------------------------
 -- CREATE SCREEN GUI
@@ -36,6 +54,7 @@ if not screenGui then
 	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screenGui.Parent = playerGui
 end
+screenGui.ResetOnSpawn = false
 
 -- Main Canvas Container
 local mainCanvas = Instance.new("Frame")
@@ -49,8 +68,9 @@ mainCanvas.Parent = screenGui
 --------------------------------------------------------------------------------
 local topBar = Instance.new("Frame")
 topBar.Name = "TopBar"
-topBar.Size = UDim2.new(0.9, 0, 0, 60)
-topBar.Position = UDim2.new(0.05, 0, 0, 16)
+topBar.AnchorPoint = Vector2.new(0.5, 0)
+topBar.Size = UDim2.new(0.94, 0, 0, 126)
+topBar.Position = UDim2.new(0.5, 0, 0, 8)
 topBar.BackgroundColor3 = Color3.fromRGB(15, 17, 22)
 topBar.BackgroundTransparency = 0.2
 topBar.BorderSizePixel = 0
@@ -65,107 +85,86 @@ topStroke.Color = Color3.fromRGB(45, 52, 65)
 topStroke.Thickness = 1.5
 topStroke.Parent = topBar
 
--- Shift Info (Left)
-local shiftTitleLabel = Instance.new("TextLabel")
-shiftTitleLabel.Name = "ShiftTitle"
-shiftTitleLabel.Size = UDim2.new(0.35, 0, 1, 0)
-shiftTitleLabel.Position = UDim2.new(0, 16, 0, 0)
-shiftTitleLabel.BackgroundTransparency = 1
-shiftTitleLabel.TextColor3 = Color3.fromRGB(220, 225, 235)
-shiftTitleLabel.Font = Enum.Font.GothamBold
-shiftTitleLabel.TextSize = 18
-shiftTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-shiftTitleLabel.Text = "SHIFT 13: THE NIGHT AUDIT"
-shiftTitleLabel.Parent = topBar
+local topSize = Instance.new("UISizeConstraint")
+topSize.MaxSize = Vector2.new(660, 126)
+topSize.Parent = topBar
 
--- Timer (Center)
-local timerLabel = Instance.new("TextLabel")
-timerLabel.Name = "TimerLabel"
-timerLabel.Size = UDim2.new(0.3, 0, 1, 0)
-timerLabel.Position = UDim2.new(0.35, 0, 0, 0)
-timerLabel.BackgroundTransparency = 1
-timerLabel.TextColor3 = Color3.fromRGB(255, 195, 80)
-timerLabel.Font = Enum.Font.Code
-timerLabel.TextSize = 22
+local function makeReadout(name: string, y: number, height: number, textSize: number, color: Color3): TextLabel
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.Position = UDim2.fromOffset(12, y)
+	label.Size = UDim2.new(1, -24, 0, height)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = color
+	label.Font = Enum.Font.Code
+	label.TextSize = textSize
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextWrapped = true
+	label.Parent = topBar
+	return label
+end
+
+local shiftTitleLabel = makeReadout("ShiftTitle", 6, 20, 17, Color3.fromRGB(220, 225, 235))
+local timerLabel = makeReadout("TimerLabel", 28, 18, 15, Color3.fromRGB(255, 195, 80))
+local evidenceLabel = makeReadout("EvidenceLabel", 48, 18, 15, Color3.fromRGB(80, 220, 140))
+local reportsLabel = makeReadout("ReportsLabel", 68, 18, 15, Color3.fromRGB(220, 225, 235))
+local statusLabel = makeReadout("StatusLabel", 89, 33, 14, Color3.fromRGB(160, 200, 200))
+shiftTitleLabel.Text = "SHIFT 13 // THE NIGHT AUDIT"
 timerLabel.Text = "TIME: --:--"
-timerLabel.Parent = topBar
+evidenceLabel.Text = "EVIDENCE: --"
+reportsLabel.Text = "REPORTS FILED: --"
+statusLabel.Text = "CONNECTING TO AUDIT CONTROL..."
 
--- Evidence Counter (Right)
-local evidenceLabel = Instance.new("TextLabel")
-evidenceLabel.Name = "EvidenceLabel"
-evidenceLabel.Size = UDim2.new(0.3, -16, 1, 0)
-evidenceLabel.Position = UDim2.new(0.7, 0, 0, 0)
-evidenceLabel.BackgroundTransparency = 1
-evidenceLabel.TextColor3 = Color3.fromRGB(80, 220, 140)
-evidenceLabel.Font = Enum.Font.GothamBold
-evidenceLabel.TextSize = 18
-evidenceLabel.TextXAlignment = Enum.TextXAlignment.Right
-evidenceLabel.Text = "EVIDENCE: 0 PTS"
-evidenceLabel.Parent = topBar
+local resultPanel = Instance.new("TextLabel")
+resultPanel.Name = "AuditResults"
+resultPanel.AnchorPoint = Vector2.new(0.5, 0)
+resultPanel.Position = UDim2.new(0.5, 0, 0, 142)
+resultPanel.Size = UDim2.new(0.94, 0, 0, 104)
+resultPanel.BackgroundColor3 = Color3.fromRGB(15, 17, 22)
+resultPanel.BackgroundTransparency = 0.1
+resultPanel.TextColor3 = Color3.fromRGB(220, 235, 225)
+resultPanel.Font = Enum.Font.Code
+resultPanel.TextSize = 14
+resultPanel.TextWrapped = true
+resultPanel.Visible = false
+resultPanel.Parent = mainCanvas
+local resultSize = Instance.new("UISizeConstraint")
+resultSize.MaxSize = Vector2.new(660, 104)
+resultSize.Parent = resultPanel
+local resultCorner = Instance.new("UICorner")
+resultCorner.CornerRadius = UDim.new(0, 6)
+resultCorner.Parent = resultPanel
 
---------------------------------------------------------------------------------
--- FEEDBACK / TOAST NOTIFICATION BANNER
---------------------------------------------------------------------------------
-local toastBanner = Instance.new("Frame")
-toastBanner.Name = "ToastBanner"
-toastBanner.Size = UDim2.new(0.65, 0, 0, 48)
-toastBanner.Position = UDim2.new(0.175, 0, 0, 84)
-toastBanner.BackgroundColor3 = Color3.fromRGB(20, 24, 30)
-toastBanner.BackgroundTransparency = 0.15
-toastBanner.BorderSizePixel = 0
-toastBanner.Visible = false
-toastBanner.Parent = mainCanvas
+local feedback = Instance.new("TextLabel")
+feedback.Name = "TerminalFeedback"
+feedback.AnchorPoint = Vector2.new(0.5, 1)
+feedback.Position = UDim2.new(0.5, 0, 1, -72)
+feedback.Size = UDim2.new(0.88, 0, 0, 42)
+feedback.BackgroundColor3 = Color3.fromRGB(38, 28, 22)
+feedback.BackgroundTransparency = 0.1
+feedback.TextColor3 = Color3.fromRGB(255, 216, 165)
+feedback.Font = Enum.Font.Code
+feedback.TextSize = 14
+feedback.TextWrapped = true
+feedback.Visible = false
+feedback.ZIndex = 5
+feedback.Parent = mainCanvas
+local feedbackSize = Instance.new("UISizeConstraint")
+feedbackSize.MaxSize = Vector2.new(540, 42)
+feedbackSize.Parent = feedback
+local feedbackCorner = Instance.new("UICorner")
+feedbackCorner.CornerRadius = UDim.new(0, 6)
+feedbackCorner.Parent = feedback
 
-local toastCorner = Instance.new("UICorner")
-toastCorner.CornerRadius = UDim.new(0, 6)
-toastCorner.Parent = toastBanner
-
-local toastStroke = Instance.new("UIStroke")
-toastStroke.Color = Color3.fromRGB(60, 70, 85)
-toastStroke.Thickness = 1.2
-toastStroke.Parent = toastBanner
-
-local toastText = Instance.new("TextLabel")
-toastText.Name = "ToastText"
-toastText.Size = UDim2.new(1, -20, 1, 0)
-toastText.Position = UDim2.new(0, 10, 0, 0)
-toastText.BackgroundTransparency = 1
-toastText.Font = Enum.Font.GothamMedium
-toastText.TextSize = 15
-toastText.TextColor3 = Color3.fromRGB(240, 240, 245)
-toastText.TextWrapped = true
-toastText.Parent = toastBanner
-
-local function showFeedback(msg: string, feedbackType: string)
-	toastText.Text = msg
-	if feedbackType == "Success" then
-		toastStroke.Color = Color3.fromRGB(46, 204, 113)
-		toastBanner.BackgroundColor3 = Color3.fromRGB(15, 38, 25)
-		toastText.TextColor3 = Color3.fromRGB(160, 255, 190)
-	elseif feedbackType == "Error" then
-		toastStroke.Color = Color3.fromRGB(231, 76, 60)
-		toastBanner.BackgroundColor3 = Color3.fromRGB(45, 18, 18)
-		toastText.TextColor3 = Color3.fromRGB(255, 160, 160)
-	else
-		toastStroke.Color = Color3.fromRGB(70, 80, 100)
-		toastBanner.BackgroundColor3 = Color3.fromRGB(20, 24, 30)
-		toastText.TextColor3 = Color3.fromRGB(240, 240, 245)
-	end
-
-	toastBanner.Visible = true
-	toastBanner.BackgroundTransparency = 0.15
-	toastText.TextTransparency = 0
-
-	task.delay(5, function()
-		if toastText.Text == msg then
-			local fadeTween = TweenService:Create(toastBanner, TweenInfo.new(0.5), { BackgroundTransparency = 1 })
-			local textFade = TweenService:Create(toastText, TweenInfo.new(0.5), { TextTransparency = 1 })
-			fadeTween:Play()
-			textFade:Play()
-			task.wait(0.5)
-			if toastBanner.BackgroundTransparency >= 0.95 then
-				toastBanner.Visible = false
-			end
+local feedbackVersion = 0
+local function showFeedback(message: string)
+	feedbackVersion += 1
+	local version = feedbackVersion
+	feedback.Text = message
+	feedback.Visible = true
+	task.delay(4, function()
+		if feedbackVersion == version then
+			feedback.Visible = false
 		end
 	end)
 end
@@ -179,15 +178,21 @@ modalOverlay.Size = UDim2.new(1, 0, 1, 0)
 modalOverlay.BackgroundColor3 = Color3.fromRGB(5, 5, 10)
 modalOverlay.BackgroundTransparency = 0.5
 modalOverlay.Visible = false
+modalOverlay.Active = true
+modalOverlay.ZIndex = 4
 modalOverlay.Parent = mainCanvas
 
 local terminalWindow = Instance.new("Frame")
 terminalWindow.Name = "TerminalWindow"
-terminalWindow.Size = UDim2.new(0, 560, 0, 520)
-terminalWindow.Position = UDim2.new(0.5, -280, 0.5, -260)
+terminalWindow.AnchorPoint = Vector2.new(0.5, 0.5)
+terminalWindow.Size = UDim2.fromScale(0.94, 0.93)
+terminalWindow.Position = UDim2.fromScale(0.5, 0.5)
 terminalWindow.BackgroundColor3 = Color3.fromRGB(12, 14, 18)
 terminalWindow.BorderSizePixel = 0
 terminalWindow.Parent = modalOverlay
+local windowSize = Instance.new("UISizeConstraint")
+windowSize.MaxSize = Vector2.new(560, 520)
+windowSize.Parent = terminalWindow
 
 local winCorner = Instance.new("UICorner")
 winCorner.CornerRadius = UDim.new(0, 10)
@@ -205,31 +210,36 @@ winHeader.Size = UDim2.new(1, -30, 0, 36)
 winHeader.Position = UDim2.new(0, 15, 0, 12)
 winHeader.BackgroundTransparency = 1
 winHeader.Font = Enum.Font.Code
-winHeader.TextSize = 20
+winHeader.TextSize = 17
+winHeader.TextWrapped = true
 winHeader.TextColor3 = Color3.fromRGB(0, 255, 160)
 winHeader.TextXAlignment = Enum.TextXAlignment.Left
-winHeader.Text = "> AUDIT TERMINAL // FILE PHENOMENON REPORT"
+winHeader.Text = "> AUDIT TERMINAL // FILE A REPORT"
 winHeader.Parent = terminalWindow
 
 local winSubheader = Instance.new("TextLabel")
 winSubheader.Name = "Subheader"
-winSubheader.Size = UDim2.new(1, -30, 0, 24)
+winSubheader.Size = UDim2.new(1, -30, 0, 28)
 winSubheader.Position = UDim2.new(0, 15, 0, 48)
 winSubheader.BackgroundTransparency = 1
 winSubheader.Font = Enum.Font.Gotham
 winSubheader.TextSize = 13
 winSubheader.TextColor3 = Color3.fromRGB(150, 160, 175)
 winSubheader.TextXAlignment = Enum.TextXAlignment.Left
-winSubheader.Text = "Identify the exact environmental mutation, or certify office as Normal."
+winSubheader.Text = "Choose a category or press 1–7. Q closes this terminal."
+winSubheader.TextWrapped = true
 winSubheader.Parent = terminalWindow
 
 -- Category Buttons Scroll Frame
 local scrollList = Instance.new("ScrollingFrame")
 scrollList.Name = "CategoryList"
-scrollList.Size = UDim2.new(1, -30, 0, 370)
+scrollList.Size = UDim2.new(1, -30, 1, -140)
 scrollList.Position = UDim2.new(0, 15, 0, 80)
 scrollList.BackgroundTransparency = 1
 scrollList.ScrollBarThickness = 6
+scrollList.ScrollingDirection = Enum.ScrollingDirection.Y
+scrollList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scrollList.CanvasSize = UDim2.fromOffset(0, 0)
 scrollList.ScrollBarImageColor3 = Color3.fromRGB(0, 255, 150)
 scrollList.Parent = terminalWindow
 
@@ -243,9 +253,35 @@ local categoryButtons: { [string]: TextButton } = {}
 local function setCategoryButtonsEnabled(enabled: boolean)
 	for _, btn in pairs(categoryButtons) do
 		btn.Active = enabled
+		btn.Selectable = enabled
 		btn.AutoButtonColor = enabled
 		btn.BackgroundTransparency = enabled and 0.2 or 0.6
 	end
+end
+
+local function canReport(state: Snapshot?): boolean
+	return state ~= nil and state.phase == "Active" and state.eligible and not state.submitted
+end
+
+local function fileReport(categoryId: string)
+	local state = snapshot
+	if not state or not modalOverlay.Visible or not canReport(state) or pendingReport then
+		return
+	end
+
+	pendingReport = true
+	pendingVersion += 1
+	local version = pendingVersion
+	setCategoryButtonsEnabled(false)
+	submitReportRemote:FireServer(state.roundId, categoryId)
+
+	-- A throttled request has no response; let the player retry after a short wait.
+	task.delay(2, function()
+		if pendingVersion == version and pendingReport then
+			pendingReport = false
+			setCategoryButtonsEnabled(canReport(snapshot))
+		end
+	end)
 end
 
 -- Generate buttons dynamically from AnomalyConfig
@@ -255,7 +291,7 @@ for i, categoryId in ipairs(AnomalyConfig.CategoryList) do
 
 	local btn = Instance.new("TextButton")
 	btn.Name = "Btn_" .. categoryId
-	btn.Size = UDim2.new(1, -10, 0, 52)
+	btn.Size = UDim2.new(1, -10, 0, 70)
 	btn.BackgroundColor3 = (categoryId == "Normal") and Color3.fromRGB(20, 35, 30) or Color3.fromRGB(22, 26, 34)
 	btn.BackgroundTransparency = 0.2
 	btn.BorderSizePixel = 0
@@ -274,32 +310,35 @@ for i, categoryId in ipairs(AnomalyConfig.CategoryList) do
 
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "NameLabel"
-	nameLabel.Size = UDim2.new(0.6, 0, 0, 24)
+	nameLabel.Size = UDim2.new(1, -90, 0, 24)
 	nameLabel.Position = UDim2.new(0, 14, 0, 5)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Font = Enum.Font.GothamBold
-	nameLabel.TextSize = 15
+	nameLabel.TextSize = 14
+	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	nameLabel.TextColor3 = (categoryId == "Normal") and Color3.fromRGB(80, 240, 140) or Color3.fromRGB(230, 235, 245)
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-	nameLabel.Text = string.format("%s  %s", info.icon, info.displayName)
+	nameLabel.Text = string.format("%d  %s  %s", i, info.icon, info.displayName)
 	nameLabel.Parent = btn
 
 	local hintLabel = Instance.new("TextLabel")
 	hintLabel.Name = "HintLabel"
-	hintLabel.Size = UDim2.new(0.9, 0, 0, 18)
+	hintLabel.Size = UDim2.new(1, -26, 0, 36)
 	hintLabel.Position = UDim2.new(0, 14, 0, 27)
 	hintLabel.BackgroundTransparency = 1
 	hintLabel.Font = Enum.Font.Gotham
 	hintLabel.TextSize = 12
 	hintLabel.TextColor3 = Color3.fromRGB(140, 150, 165)
 	hintLabel.TextXAlignment = Enum.TextXAlignment.Left
+	hintLabel.TextWrapped = true
+	hintLabel.TextYAlignment = Enum.TextYAlignment.Top
 	hintLabel.Text = info.hint
 	hintLabel.Parent = btn
 
 	local rewardBadge = Instance.new("TextLabel")
 	rewardBadge.Name = "RewardBadge"
-	rewardBadge.Size = UDim2.new(0, 80, 0, 24)
-	rewardBadge.Position = UDim2.new(1, -94, 0.5, -12)
+	rewardBadge.Size = UDim2.new(0, 58, 0, 24)
+	rewardBadge.Position = UDim2.new(1, -68, 0, 5)
 	rewardBadge.BackgroundColor3 = Color3.fromRGB(15, 20, 28)
 	rewardBadge.BackgroundTransparency = 0.3
 	rewardBadge.Font = Enum.Font.Code
@@ -312,21 +351,12 @@ for i, categoryId in ipairs(AnomalyConfig.CategoryList) do
 	badgeCorner.CornerRadius = UDim.new(0, 4)
 	badgeCorner.Parent = rewardBadge
 
-	-- Button Click Handler
-	btn.MouseButton1Click:Connect(function()
-		setCategoryButtonsEnabled(false)
-		modalOverlay.Visible = false
-
-		-- Submit report to server
-		submitReportRemote:FireServer(categoryId)
-		showFeedback(string.format("Report filed: %s. Awaiting verification...", info.displayName), "Neutral")
+	btn.Activated:Connect(function()
+		fileReport(categoryId)
 	end)
 
 	categoryButtons[categoryId] = btn
 end
-
--- Update Canvas size
-scrollList.CanvasSize = UDim2.new(0, 0, 0, (#AnomalyConfig.CategoryList * 60) + 10)
 
 -- Close / Cancel Button
 local closeBtn = Instance.new("TextButton")
@@ -345,7 +375,7 @@ local closeCorner = Instance.new("UICorner")
 closeCorner.CornerRadius = UDim.new(0, 6)
 closeCorner.Parent = closeBtn
 
-closeBtn.MouseButton1Click:Connect(function()
+closeBtn.Activated:Connect(function()
 	modalOverlay.Visible = false
 end)
 
@@ -355,13 +385,14 @@ end)
 local quickAuditBtn = Instance.new("TextButton")
 quickAuditBtn.Name = "QuickAuditBtn"
 quickAuditBtn.Size = UDim2.new(0, 190, 0, 44)
-quickAuditBtn.Position = UDim2.new(1, -210, 1, -64)
+quickAuditBtn.AnchorPoint = Vector2.new(0.5, 1)
+quickAuditBtn.Position = UDim2.new(0.5, 0, 1, -14)
 quickAuditBtn.BackgroundColor3 = Color3.fromRGB(15, 28, 22)
 quickAuditBtn.BorderSizePixel = 0
 quickAuditBtn.Font = Enum.Font.Code
 quickAuditBtn.TextSize = 14
 quickAuditBtn.TextColor3 = Color3.fromRGB(0, 255, 150)
-quickAuditBtn.Text = "💻 AUDIT TERMINAL"
+quickAuditBtn.Text = "AUDIT TERMINAL [T]"
 quickAuditBtn.Parent = mainCanvas
 
 local qCorner = Instance.new("UICorner")
@@ -373,56 +404,106 @@ qStroke.Color = Color3.fromRGB(0, 200, 120)
 qStroke.Thickness = 1.2
 qStroke.Parent = quickAuditBtn
 
-quickAuditBtn.MouseButton1Click:Connect(function()
-	setCategoryButtonsEnabled(true)
-	modalOverlay.Visible = true
+quickAuditBtn.Activated:Connect(function()
+	requestTerminalRemote:FireServer()
 end)
 
---------------------------------------------------------------------------------
--- NETWORKING & EVENT LISTENERS
---------------------------------------------------------------------------------
+local PHASE_LABELS: { [string]: string } = {
+	WaitingForPlayers = "WAITING FOR PLAYERS",
+	Preparation = "PREPARATION",
+	Active = "ACTIVE",
+	Results = "RESULTS",
+	Intermission = "INTERMISSION",
+}
+local AUDIT_KEYS = {
+	Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four,
+	Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven,
+}
 
--- Triggered by ProximityPrompt at the physical desk
-openTerminalRemote.OnClientEvent:Connect(function()
-	setCategoryButtonsEnabled(true)
-	modalOverlay.Visible = true
-end)
-
--- Shift State Updates from Server
-shiftStateUpdateRemote.OnClientEvent:Connect(function(payload: any)
-	if not payload then return end
-
-	-- Timer
-	local seconds = payload.timeRemaining or 0
-	local mins = math.floor(seconds / 60)
-	local secs = seconds % 60
-	timerLabel.Text = string.format("TIME: %02d:%02d", mins, secs)
-
-	-- Shift Number & State
-	local state = payload.state or "Active"
-	local shiftNum = payload.shiftNumber or 1
-	shiftTitleLabel.Text = string.format("SHIFT 13 // AUDIT #%d [%s]", shiftNum, string.upper(state))
-
-	-- Evidence
-	evidenceLabel.Text = string.format("EVIDENCE: %d PTS", payload.evidenceCount or 0)
-
-	-- Handle end of shift
-	if state == "Completed" or state == "Failed" then
+shiftStateUpdateRemote.OnClientEvent:Connect(function(state: Snapshot, notice: string?, openAudit: boolean?)
+	local previous = snapshot
+	snapshot = state
+	local movedPhase = not previous or previous.phase ~= state.phase or previous.roundId ~= state.roundId
+	if movedPhase then
+		feedbackVersion += 1
+		feedback.Visible = false
+	end
+	if movedPhase or notice or state.submitted then
+		pendingReport = false
+		pendingVersion += 1
+	end
+	if not canReport(state) then
 		modalOverlay.Visible = false
+	elseif openAudit then
+		scrollList.CanvasPosition = Vector2.zero
+		modalOverlay.Visible = true
+	end
+	setCategoryButtonsEnabled(canReport(state) and not pendingReport)
+
+	local title = if state.roundId == 0 then "SHIFT 13 // THE NIGHT AUDIT"
+		else string.format("SHIFT 13 // AUDIT #%02d", state.roundId)
+	shiftTitleLabel.Text = title
+	local timeLabel = PHASE_LABELS[state.phase] or state.phase
+	timerLabel.Text = if state.phase == "WaitingForPlayers" then timeLabel
+		else string.format("%s  %02d:%02d", timeLabel, math.floor(state.timeRemaining / 60), state.timeRemaining % 60)
+	evidenceLabel.Text = string.format("EVIDENCE: %d", state.evidence)
+	reportsLabel.Text = string.format("REPORTS FILED: %d/%d", state.filed, state.total)
+
+	if state.phase == "Preparation" then
+		statusLabel.Text = "STATUS: CALIBRATING OFFICE BASELINE"
+	elseif state.phase == "Active" then
+		if state.submitted then
+			statusLabel.Text = "STATUS: REPORT SUBMITTED — AWAITING RESULTS"
+		elseif not state.eligible then
+			statusLabel.Text = "STATUS: WAITING FOR THE NEXT SHIFT"
+		else
+			statusLabel.Text = "STATUS: INVESTIGATE AND FILE AT THE TERMINAL"
+		end
+	elseif state.phase == "Results" or state.phase == "Intermission" then
+		statusLabel.Text = "STATUS: AUDIT CLOSED"
+	else
+		statusLabel.Text = "STATUS: STANDBY"
 	end
 
-	-- Report Feedback Toast
-	if payload.reportFeedback and payload.reportFeedback ~= "" then
-		showFeedback(payload.reportFeedback, payload.feedbackType or "Neutral")
+	local team, personal = state.team, state.personal
+	if team and state.answer then
+		local answer = AnomalyConfig.Categories[state.answer]
+		local auditResult = if team.success then "TEAM PASSED" else "TEAM DID NOT PASS"
+		local ending = if team.reason == "TimeExpired" then "TIME EXPIRED" else "REPORTING COMPLETE"
+		local yourResult = if personal
+			then string.format("YOUR REPORT: %s  |  EVIDENCE %+.0f", string.upper(personal.outcome), personal.evidenceDelta)
+			else "YOUR REPORT: NOT ELIGIBLE THIS AUDIT"
+		resultPanel.Text = string.format("%s  ·  %s\nCONDITION: %s\nCORRECT %d  /  INCORRECT %d  /  MISSED %d\n%s",
+			auditResult, ending, answer.displayName, team.correct, team.incorrect, team.missed, yourResult)
+		resultPanel.Visible = true
+	else
+		resultPanel.Visible = false
+	end
+	if notice then
+		showFeedback(notice)
 	end
 end)
 
--- Allow ESC to close the modal
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
+UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if input.KeyCode == Enum.KeyCode.Escape and modalOverlay.Visible then
 		modalOverlay.Visible = false
+		return
+	end
+	if gameProcessed or UserInputService:GetFocusedTextBox() then
+		return
+	end
+	if modalOverlay.Visible then
+		if input.KeyCode == Enum.KeyCode.Q then
+			modalOverlay.Visible = false
+		else
+			local categoryIndex = table.find(AUDIT_KEYS, input.KeyCode)
+			if categoryIndex then
+				fileReport(AnomalyConfig.CategoryList[categoryIndex])
+			end
+		end
+	elseif input.KeyCode == Enum.KeyCode.T then
+		requestTerminalRemote:FireServer()
 	end
 end)
 
-print("[SHIFT 13] LocalHUDController loaded successfully.")
-
+requestStateRemote:FireServer()

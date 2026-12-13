@@ -18,11 +18,11 @@ local OfficeManager = {}
 
 -- Store references to office props
 local officeFolder: Folder? = nil
+local auditSpawn: SpawnLocation? = nil
 type PropsTable = {
 	Light: PointLight?,
 	LightFixture: BasePart?,
 	Door: BasePart?,
-	DoorFrame: BasePart?,
 	Chair: BasePart?,
 	Cabinet: BasePart?,
 	ClockFace: BasePart?,
@@ -31,7 +31,6 @@ type PropsTable = {
 	Painting: BasePart?,
 	PaintingImage: Decal?,
 	TerminalScreen: BasePart?,
-	TerminalGui: SurfaceGui?,
 	TerminalText: TextLabel?,
 	TerminalPrompt: ProximityPrompt?,
 }
@@ -40,7 +39,6 @@ local props: PropsTable = {
 	Light = nil,
 	LightFixture = nil,
 	Door = nil,
-	DoorFrame = nil,
 	Chair = nil,
 	Cabinet = nil,
 	ClockFace = nil,
@@ -49,7 +47,6 @@ local props: PropsTable = {
 	Painting = nil,
 	PaintingImage = nil,
 	TerminalScreen = nil,
-	TerminalGui = nil,
 	TerminalText = nil,
 	TerminalPrompt = nil,
 }
@@ -57,7 +54,6 @@ local props: PropsTable = {
 -- Baseline transforms and properties
 local baseline = {
 	ChairCFrame = CFrame.new(),
-	CabinetCFrame = CFrame.new(),
 	DoorCFrame = CFrame.new(),
 	PaintingCFrame = CFrame.new(),
 	LightColor = Color3.fromRGB(240, 245, 255),
@@ -67,8 +63,20 @@ local baseline = {
 	TerminalScreenColor = Color3.fromRGB(0, 255, 128),
 }
 
--- Active runtime connections (e.g. flickering light, spinning clock)
-local activeConnections: { [string]: RBXScriptConnection } = {}
+local restoreBaseline: { () -> () } = {}
+local clockConnection: RBXScriptConnection? = nil
+local lightTween: Tween? = nil
+
+local function rememberPart(part: BasePart?)
+	if not part then
+		return
+	end
+	local cf, color = part.CFrame, part.Color
+	table.insert(restoreBaseline, function()
+		part.CFrame = cf
+		part.Color = color
+	end)
+end
 
 -- Helper to safely create an anchored part
 local function createPart(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, parent: Instance): Part
@@ -88,8 +96,14 @@ end
 
 -- Builds a retro atmospheric 1980s audit office if one doesn't exist
 function OfficeManager.EnsureEnvironment(): Folder
+	if officeFolder and officeFolder.Parent == Workspace then
+		return officeFolder
+	end
+	table.clear(restoreBaseline)
+	auditSpawn = nil
 	local existing = Workspace:FindFirstChild("OfficeEnvironment")
-	if existing and existing:IsA("Folder") then
+	if existing then
+		assert(existing:IsA("Folder"), "Workspace.OfficeEnvironment must be a Folder")
 		officeFolder = existing
 	else
 		local folder = Instance.new("Folder")
@@ -133,12 +147,11 @@ function OfficeManager.EnsureEnvironment(): Folder
 		pLight.Parent = fixture
 
 		-- Desk
-		local desk = createPart("Desk", Vector3.new(8, 3, 4.5), CFrame.new(center + Vector3.new(0, 1.5, -6)), Color3.fromRGB(80, 50, 30), Enum.Material.Wood, folder)
+		createPart("Desk", Vector3.new(8, 3, 4.5), CFrame.new(center + Vector3.new(0, 1.5, -6)), Color3.fromRGB(80, 50, 30), Enum.Material.Wood, folder)
 
 		-- Terminal Computer on Desk
-		local terminalBase = createPart("TerminalBase", Vector3.new(2.4, 0.4, 2), CFrame.new(center + Vector3.new(0, 3.2, -6)), Color3.fromRGB(160, 155, 140), Enum.Material.SmoothPlastic, folder)
+		createPart("TerminalBase", Vector3.new(2.4, 0.4, 2), CFrame.new(center + Vector3.new(0, 3.2, -6)), Color3.fromRGB(160, 155, 140), Enum.Material.SmoothPlastic, folder)
 		local terminalScreen = createPart("TerminalScreen", Vector3.new(2.2, 1.6, 0.3), CFrame.new(center + Vector3.new(0, 4.2, -5.6)), baseline.TerminalColor, Enum.Material.SmoothPlastic, folder)
-		terminalScreen.Parent = folder
 
 		-- SurfaceGui on the screen
 		local sGui = Instance.new("SurfaceGui")
@@ -170,18 +183,18 @@ function OfficeManager.EnsureEnvironment(): Folder
 		prompt.Parent = terminalScreen
 
 		-- Office Chair behind desk
-		local chair = createPart("OfficeChair", Vector3.new(2.5, 3.5, 2.5), CFrame.new(center + Vector3.new(0, 1.75, -9.5)), Color3.fromRGB(30, 30, 35), Enum.Material.SmoothPlastic, folder)
+		createPart("OfficeChair", Vector3.new(2.5, 3.5, 2.5), CFrame.new(center + Vector3.new(0, 1.75, -9.5)), Color3.fromRGB(30, 30, 35), Enum.Material.SmoothPlastic, folder)
 
 		-- Filing Cabinet
-		local cabinet = createPart("FilingCabinet", Vector3.new(2.5, 6, 2.5), CFrame.new(center + Vector3.new(-10, 3, -10)), Color3.fromRGB(100, 105, 110), Enum.Material.Metal, folder)
+		createPart("FilingCabinet", Vector3.new(2.5, 6, 2.5), CFrame.new(center + Vector3.new(-10, 3, -10)), Color3.fromRGB(100, 105, 110), Enum.Material.Metal, folder)
 
 		-- Office Door (In South opening)
-		local door = createPart("OfficeDoor", Vector3.new(5.8, 8, 0.6), CFrame.new(center + Vector3.new(0, 4, roomLength / 2)), Color3.fromRGB(75, 45, 25), Enum.Material.Wood, folder)
+		createPart("OfficeDoor", Vector3.new(5.8, 8, 0.6), CFrame.new(center + Vector3.new(0, 4, roomLength / 2)), Color3.fromRGB(75, 45, 25), Enum.Material.Wood, folder)
 
 		-- Wall Clock on North Wall
-		local clockFace = createPart("ClockFace", Vector3.new(3, 3, 0.3), CFrame.new(center + Vector3.new(0, 8.5, -roomLength / 2 + 0.6)), Color3.fromRGB(235, 235, 225), Enum.Material.SmoothPlastic, folder)
-		local minuteHand = createPart("MinuteHand", Vector3.new(0.2, 1.2, 0.1), CFrame.new(center + Vector3.new(0, 8.8, -roomLength / 2 + 0.75)), Color3.fromRGB(20, 20, 20), Enum.Material.Metal, folder)
-		local hourHand = createPart("HourHand", Vector3.new(0.25, 0.8, 0.1), CFrame.new(center + Vector3.new(0, 8.6, -roomLength / 2 + 0.75)), Color3.fromRGB(20, 20, 20), Enum.Material.Metal, folder)
+		createPart("ClockFace", Vector3.new(3, 3, 0.3), CFrame.new(center + Vector3.new(0, 8.5, -roomLength / 2 + 0.6)), Color3.fromRGB(235, 235, 225), Enum.Material.SmoothPlastic, folder)
+		createPart("MinuteHand", Vector3.new(0.2, 1.2, 0.1), CFrame.new(center + Vector3.new(0, 8.8, -roomLength / 2 + 0.75)), Color3.fromRGB(20, 20, 20), Enum.Material.Metal, folder)
+		createPart("HourHand", Vector3.new(0.25, 0.8, 0.1), CFrame.new(center + Vector3.new(0, 8.6, -roomLength / 2 + 0.75)), Color3.fromRGB(20, 20, 20), Enum.Material.Metal, folder)
 
 		-- Framed Wall Painting on East Wall
 		local painting = createPart("OfficePainting", Vector3.new(0.3, 4.5, 6), CFrame.new(center + Vector3.new(roomWidth / 2 - 0.3, 7, 0)), Color3.fromRGB(120, 90, 50), Enum.Material.Wood, folder)
@@ -228,81 +241,67 @@ function OfficeManager.EnsureEnvironment(): Folder
 		end
 	end
 
-	-- Store baseline CFrames
+	local spawn = f:FindFirstChild("AuditSpawn")
+	if spawn and spawn:IsA("SpawnLocation") then
+		auditSpawn = spawn
+	end
+
 	if props.Chair then baseline.ChairCFrame = props.Chair.CFrame end
-	if props.Cabinet then baseline.CabinetCFrame = props.Cabinet.CFrame end
 	if props.Door then baseline.DoorCFrame = props.Door.CFrame end
 	if props.Painting then baseline.PaintingCFrame = props.Painting.CFrame end
 
+	rememberPart(props.Chair)
+	rememberPart(props.Cabinet)
+	rememberPart(props.Door)
+	rememberPart(props.Painting)
+	rememberPart(props.ClockFace)
+	rememberPart(props.MinuteHand)
+	rememberPart(props.HourHand)
+	rememberPart(props.LightFixture)
+	rememberPart(props.TerminalScreen)
+
+	local light, art, label = props.Light, props.PaintingImage, props.TerminalText
+	if light then
+		local enabled, color, brightness = light.Enabled, light.Color, light.Brightness
+		table.insert(restoreBaseline, function()
+			light.Enabled = enabled
+			light.Color = color
+			light.Brightness = brightness
+		end)
+	end
+	if art then
+		local color = art.Color3
+		table.insert(restoreBaseline, function()
+			art.Color3 = color
+		end)
+	end
+	if label then
+		local text, color, background = label.Text, label.TextColor3, label.BackgroundColor3
+		table.insert(restoreBaseline, function()
+			label.Text = text
+			label.TextColor3 = color
+			label.BackgroundColor3 = background
+		end)
+	end
 	return f
 end
 
--- Stops any running animations/tweens/heartbeat loops
-local function stopActiveMutations()
-	for key, conn in pairs(activeConnections) do
-		conn:Disconnect()
-		activeConnections[key] = nil
-	end
+function OfficeManager.GetSpawnLocation(): SpawnLocation?
+	return auditSpawn
 end
 
--- Resets all props to their exact baseline normal state
 function OfficeManager.SetBaseline()
-	stopActiveMutations()
-
-	-- Reset Light
-	if props.Light then
-		props.Light.Enabled = true
-		props.Light.Color = baseline.LightColor
-		props.Light.Brightness = baseline.LightBrightness
+	if clockConnection then
+		clockConnection:Disconnect()
+		clockConnection = nil
 	end
-	if props.LightFixture then
-		props.LightFixture.Color = Color3.fromRGB(240, 240, 230)
-		props.LightFixture.Material = Enum.Material.Neon
+	if lightTween then
+		lightTween:Cancel()
+		lightTween:Destroy()
+		lightTween = nil
 	end
-
-	-- Reset Furniture
-	if props.Chair then
-		props.Chair.CFrame = baseline.ChairCFrame
-		props.Chair.Color = Color3.fromRGB(30, 30, 35)
-	end
-	if props.Cabinet then
-		props.Cabinet.CFrame = baseline.CabinetCFrame
-	end
-
-	-- Reset Door
-	if props.Door then
-		props.Door.CFrame = baseline.DoorCFrame
-	end
-
-	-- Reset Painting
-	if props.Painting then
-		props.Painting.CFrame = baseline.PaintingCFrame
-		props.Painting.Color = Color3.fromRGB(120, 90, 50)
-	end
-	if props.PaintingImage then
-		props.PaintingImage.Transparency = 0
-		props.PaintingImage.Color3 = Color3.new(1, 1, 1)
-	end
-
-	-- Reset Clock
-	if props.ClockFace then
-		props.ClockFace.Color = Color3.fromRGB(235, 235, 225)
-	end
-	if props.MinuteHand and props.ClockFace then
-		props.MinuteHand.CFrame = props.ClockFace.CFrame * CFrame.new(0, 0.4, 0.15)
-	end
-	if props.HourHand and props.ClockFace then
-		props.HourHand.CFrame = props.ClockFace.CFrame * CFrame.new(0, 0.25, 0.15)
-	end
-
-	-- Reset Terminal Screen
-	if props.TerminalScreen then
-		props.TerminalScreen.Color = baseline.TerminalColor
-	end
-	if props.TerminalText then
-		props.TerminalText.Text = baseline.TerminalScreenText
-		props.TerminalText.TextColor3 = baseline.TerminalScreenColor
-		props.TerminalText.BackgroundColor3 = Color3.fromRGB(10, 12, 15)
+	for _, restore in ipairs(restoreBaseline) do
+		restore()
 	end
 end
 
@@ -315,24 +314,18 @@ function OfficeManager.ApplyAnomaly(anomalyId: string)
 		-- Intentionally normal
 		return
 	elseif anomalyId == "ClockTime" then
-		-- Anomaly 1: Wall Clock hands spin wildly out of control and clock glows blood-tinted
-		if props.ClockFace then
-			props.ClockFace.Color = Color3.fromRGB(255, 180, 180)
+		local face, minute, hour = props.ClockFace, props.MinuteHand, props.HourHand
+		if face and minute and hour then
+			face.Color = Color3.fromRGB(255, 180, 180)
+			local minuteOffset = face.CFrame:ToObjectSpace(minute.CFrame)
+			local hourOffset = face.CFrame:ToObjectSpace(hour.CFrame)
+			local angle = 0
+			clockConnection = RunService.Heartbeat:Connect(function(dt: number)
+				angle = (angle + dt * 720) % 720
+				minute.CFrame = face.CFrame * CFrame.Angles(0, 0, math.rad(angle)) * minuteOffset
+				hour.CFrame = face.CFrame * CFrame.Angles(0, 0, math.rad(-angle * 0.5)) * hourOffset
+			end)
 		end
-		local clockAngle = 0
-		activeConnections["ClockSpin"] = RunService.Heartbeat:Connect(function(dt: number)
-			clockAngle += dt * 720 -- 2 full rotations per second
-			if props.MinuteHand and props.ClockFace then
-				props.MinuteHand.CFrame = props.ClockFace.CFrame 
-					* CFrame.Angles(0, 0, math.rad(clockAngle)) 
-					* CFrame.new(0, 0.4, 0.15)
-			end
-			if props.HourHand and props.ClockFace then
-				props.HourHand.CFrame = props.ClockFace.CFrame 
-					* CFrame.Angles(0, 0, math.rad(-clockAngle * 0.5)) 
-					* CFrame.new(0, 0.25, 0.15)
-			end
-		end)
 
 	elseif anomalyId == "FurnitureShift" then
 		-- Anomaly 2: Office chair levitates 3.5 studs into the air and rotates unnaturally
@@ -347,7 +340,7 @@ function OfficeManager.ApplyAnomaly(anomalyId: string)
 			props.TerminalScreen.Color = Color3.fromRGB(180, 0, 0)
 		end
 		if props.TerminalText then
-			props.TerminalText.Text = "SYSTEM OVERRIDE\n[ANOMALY MANIFESTED]\nDO NOT TRUST YOUR MEMORY\nERROR CODE: 0x666_AUDIT"
+			props.TerminalText.Text = "SYSTEM OVERRIDE\nSIGNAL LOST\nDO NOT TRUST YOUR MEMORY\nERROR CODE: 0x666_AUDIT"
 			props.TerminalText.TextColor3 = Color3.fromRGB(255, 60, 60)
 			props.TerminalText.BackgroundColor3 = Color3.fromRGB(40, 0, 0)
 		end
@@ -361,31 +354,24 @@ function OfficeManager.ApplyAnomaly(anomalyId: string)
 		end
 
 	elseif anomalyId == "FlickeringLight" then
-		-- Anomaly 5: Ceiling fluorescent lamp violently flickers and shifts to an ominous amber hue
-		if props.Light then
-			props.Light.Color = Color3.fromRGB(255, 120, 40)
+		-- Slow, smooth brightness changes with a steady amber tint.
+		local light = props.Light
+		if light then
+			light.Color = Color3.fromRGB(255, 145, 65)
+			light.Brightness = 1.5
+			local tweenInfo = TweenInfo.new(2.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+			local tween = TweenService:Create(light, tweenInfo, { Brightness = 0.9 })
+			lightTween = tween
+			tween:Play()
 		end
 		if props.LightFixture then
-			props.LightFixture.Color = Color3.fromRGB(255, 140, 60)
+			props.LightFixture.Color = Color3.fromRGB(255, 150, 75)
 		end
-		local timer = 0
-		local flickerInterval = 0.15
-		activeConnections["LightFlicker"] = RunService.Heartbeat:Connect(function(dt: number)
-			timer += dt
-			if timer >= flickerInterval then
-				timer = 0
-				flickerInterval = math.random(5, 25) / 100 -- 0.05s to 0.25s
-				if props.Light then
-					props.Light.Enabled = (math.random(1, 10) > 4)
-					props.Light.Brightness = math.random(10, 30) / 10
-				end
-			end
-		end)
 
 	elseif anomalyId == "PaintingChange" then
 		-- Anomaly 6: Wall Painting has flipped 180 degrees upside down with inverted color tint
 		if props.Painting then
-			props.Painting.CFrame = baseline.PaintingCFrame * CFrame.Angles(0, 0, math.rad(180))
+			props.Painting.CFrame = baseline.PaintingCFrame * CFrame.Angles(math.pi, 0, 0)
 			props.Painting.Color = Color3.fromRGB(30, 0, 0)
 		end
 		if props.PaintingImage then
