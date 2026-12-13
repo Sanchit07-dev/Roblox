@@ -58,7 +58,8 @@ function FlashlightService.start(folder: Folder)
 		lastUpdate = now
 		for _, record in pairs(records) do
 			record.charge = Battery.integrate(record.charge, record.enabled, phase, elapsed, rules)
-			if record.charge <= 0 or (record.enabled and not headOf(record.player)) then
+			if record.charge <= 0 or (record.enabled and (not headOf(record.player)
+				or record.player:GetAttribute("AuditStatus") ~= "Alive" or record.player:GetAttribute("AuditHiddenUntil") ~= nil)) then
 				record.enabled = false
 			end
 			publish(record)
@@ -68,7 +69,8 @@ function FlashlightService.start(folder: Folder)
 
 	toggle.OnServerEvent:Connect(function(player: Player, requested: unknown)
 		local record = records[player.UserId]
-		if not record or record.player ~= player or player.Parent ~= Players or typeof(requested) ~= "boolean" then
+		if not record or record.player ~= player or player.Parent ~= Players or typeof(requested) ~= "boolean" or player:GetAttribute("AuditStatus") ~= "Alive"
+			or player:GetAttribute("AuditHiddenUntil") ~= nil then
 			return
 		end
 		local now = Workspace:GetServerTimeNow()
@@ -110,6 +112,14 @@ function FlashlightService.start(folder: Folder)
 
 	return {
 		step = step,
+		reset = function()
+			table.clear(recent)
+			table.clear(recentOrder)
+			for _, record in pairs(records) do
+				record.charge, record.enabled = rules.MaxBattery, false
+				publish(record)
+			end
+		end,
 		add = function(player: Player)
 			local existing = records[player.UserId]
 			local record = {

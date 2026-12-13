@@ -21,15 +21,27 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- Load Config & Remotes
 local BuildingConfig = require(ReplicatedStorage:WaitForChild("BuildingConfig") :: ModuleScript)
 local Catalog = require(ReplicatedStorage:WaitForChild("AnomalyCatalog") :: ModuleScript)
+local SessionConfig = require(ReplicatedStorage:WaitForChild("SessionConfig") :: ModuleScript)
 local AnomalyConfig = require(ReplicatedStorage:WaitForChild("AnomalyConfig") :: ModuleScript)
 local remotesFolder = ReplicatedStorage:WaitForChild("Shift13Remotes")
 local shiftStateUpdateRemote = remotesFolder:WaitForChild("ShiftStateUpdate") :: RemoteEvent
 local submitReportRemote = remotesFolder:WaitForChild("SubmitReport") :: RemoteEvent
 local requestTerminalRemote = remotesFolder:WaitForChild("RequestTerminalUI") :: RemoteEvent
 local requestStateRemote = remotesFolder:WaitForChild("RequestShiftState") :: RemoteEvent
+local replayRemote = remotesFolder:WaitForChild("ReplaySession") :: RemoteEvent
+local ResultsPanel = require(script.Parent:WaitForChild("SessionResults") :: ModuleScript)
 
 type Snapshot = {
 	phase: string,
+	sessionId: number,
+	shift: number,
+	stage: string,
+	threat: number,
+	level: number,
+	reality: boolean,
+	warning: string,
+	objective: string,
+	sessionResult: any?,
 	orienting: boolean,
 	answerTitle: string?,
 	roundId: number,
@@ -60,6 +72,9 @@ if not screenGui then
 	screenGui.Parent = playerGui
 end
 screenGui.ResetOnSpawn = false
+local showDebrief = ResultsPanel.mount(screenGui, function(id)
+	replayRemote:FireServer(id)
+end)
 
 -- Main Canvas Container
 local mainCanvas = Instance.new("Frame")
@@ -74,7 +89,7 @@ mainCanvas.Parent = screenGui
 local topBar = Instance.new("Frame")
 topBar.Name = "TopBar"
 topBar.AnchorPoint = Vector2.zero
-topBar.Size = UDim2.new(0.86, 0, 0, 113)
+topBar.Size = UDim2.new(0.86, 0, 0, 138)
 topBar.Position = UDim2.fromOffset(12, 8)
 topBar.BackgroundColor3 = Color3.fromRGB(13, 22, 23)
 topBar.BackgroundTransparency = 0.2
@@ -91,10 +106,10 @@ topStroke.Thickness = 1.5
 topStroke.Parent = topBar
 
 local topSize = Instance.new("UISizeConstraint")
-topSize.MaxSize = Vector2.new(392, 113)
+topSize.MaxSize = Vector2.new(392, 138)
 topSize.Parent = topBar
 
-for y = 7, 106, 8 do
+for y = 7, 130, 8 do
 	local line = Instance.new("Frame")
 	line.Name = "Scanline"
 	line.Position = UDim2.fromOffset(6, y)
@@ -124,14 +139,28 @@ local shiftTitleLabel = makeReadout("ShiftTitle", 6, 20, 17, Color3.fromRGB(220,
 local timerLabel = makeReadout("TimerLabel", 25, 17, 15, Color3.fromRGB(255, 195, 80))
 local evidenceLabel = makeReadout("EvidenceLabel", 43, 17, 15, Color3.fromRGB(80, 220, 140))
 local reportsLabel = makeReadout("ReportsLabel", 61, 17, 15, Color3.fromRGB(220, 225, 235))
-local statusLabel = makeReadout("StatusLabel", 79, 29, 14, Color3.fromRGB(160, 200, 200))
+local threatLabel = makeReadout("ThreatLabel", 78, 16, 14, Color3.fromRGB(223, 173, 109))
+local threatTrack = Instance.new("Frame")
+threatTrack.Name = "ThreatTrack"
+threatTrack.Position = UDim2.fromOffset(12, 96)
+threatTrack.Size = UDim2.new(1, -24, 0, 2)
+threatTrack.BackgroundColor3 = Color3.fromRGB(55, 63, 61)
+threatTrack.BorderSizePixel = 0
+threatTrack.Parent = topBar
+local threatFill = Instance.new("Frame")
+threatFill.Name = "ThreatFill"
+threatFill.Size = UDim2.fromScale(0, 1)
+threatFill.BackgroundColor3 = threatLabel.TextColor3
+threatFill.BorderSizePixel = 0
+threatFill.Parent = threatTrack
+local statusLabel = makeReadout("StatusLabel", 101, 34, 13, Color3.fromRGB(160, 200, 200))
 shiftTitleLabel.Text = "SHIFT 13 // THE NIGHT AUDIT"
 timerLabel.Text = "TIME: --:--"
 evidenceLabel.Text = "EVIDENCE: --"
 reportsLabel.Text = "REPORTS FILED: --"
 statusLabel.Text = "CONNECTING TO AUDIT CONTROL..."
 
-local roomTag = makeReadout("RoomIndicator", 110, 24, 13, Color3.fromRGB(160, 227, 195))
+local roomTag = makeReadout("RoomIndicator", 137, 24, 13, Color3.fromRGB(160, 227, 195))
 roomTag.BackgroundColor3 = Color3.fromRGB(13, 24, 24)
 roomTag.BackgroundTransparency = 0.16
 roomTag.TextXAlignment = Enum.TextXAlignment.Center
@@ -155,7 +184,7 @@ end)
 local resultPanel = Instance.new("TextLabel")
 resultPanel.Name = "AuditResults"
 resultPanel.AnchorPoint = Vector2.new(0.5, 0)
-resultPanel.Position = UDim2.new(0.5, 0, 0, 129)
+resultPanel.Position = UDim2.new(0.5, 0, 0, 166)
 resultPanel.Size = UDim2.new(0.94, 0, 0, 104)
 resultPanel.BackgroundColor3 = Color3.fromRGB(15, 17, 22)
 resultPanel.BackgroundTransparency = 0.1
@@ -320,7 +349,7 @@ local function setCategoryButtonsEnabled(enabled: boolean)
 end
 
 local function canReport(state: Snapshot?): boolean
-	return state ~= nil and state.phase == "Active" and state.eligible and not state.submitted
+	return state ~= nil and state.phase == "Active" and state.eligible and not state.submitted and player:GetAttribute("AuditStatus") == "Alive"
 end
 
 local function fileReport()
@@ -330,7 +359,7 @@ local function fileReport()
 	pendingVersion += 1
 	local version = pendingVersion
 	setCategoryButtonsEnabled(false)
-	submitReportRemote:FireServer(state.roundId, category, selectedRoom)
+	submitReportRemote:FireServer(state.roundId, category, selectedRoom, state.sessionId)
 	task.delay(2, function()
 		if pendingVersion == version and pendingReport then
 			pendingReport = false
@@ -409,7 +438,7 @@ local function renderChoices()
 	elseif step == "Room" then
 		winSubheader.Text = "02  /  Where did you see it?"
 		for _, room in ipairs(BuildingConfig.Zones) do
-			if BuildingConfig.isAccessible(room.id,state.roundId) then
+			if BuildingConfig.isAccessible(room.id,state.shift) then
 				addChoice(room.id,room.number.." / "..room.label,"",function()
 					selectedRoom,step = room.id,"Category"; renderChoices()
 				end)
@@ -490,6 +519,11 @@ local PHASE_LABELS: { [string]: string } = {
 	Active = "ACTIVE",
 	Results = "RESULTS",
 	Intermission = "INTERMISSION",
+	Encounter = "ENCOUNTER",
+	FinalOverride = "LOCKDOWN",
+	FinalEscape = "EVACUATE",
+	Victory = "VICTORY",
+	Defeat = "DEFEAT",
 }
 local AUDIT_KEYS = {
 	Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four,
@@ -501,7 +535,10 @@ shiftStateUpdateRemote.OnClientEvent:Connect(function(state: Snapshot, notice: s
 	snapshot = state
 	screenGui:SetAttribute("AuditRoundId", state.roundId)
 	screenGui:SetAttribute("AuditPhase", state.phase)
-	local movedPhase = not previous or previous.phase ~= state.phase or previous.roundId ~= state.roundId
+	screenGui:SetAttribute("RealityDesync", state.reality)
+	local level = SessionConfig.Threat.Levels[state.level].name
+	showDebrief(state.stage, state.sessionId, state.threat, level, state.sessionResult)
+	local movedPhase = not previous or previous.phase ~= state.phase or previous.roundId ~= state.roundId or previous.sessionId ~= state.sessionId
 	if movedPhase then
 		feedbackVersion += 1
 		feedback.Visible = false
@@ -522,16 +559,23 @@ shiftStateUpdateRemote.OnClientEvent:Connect(function(state: Snapshot, notice: s
 	end
 	setCategoryButtonsEnabled(canReport(state) and not pendingReport)
 
-	local title = if state.roundId == 0 then "SHIFT 13 // THE NIGHT AUDIT"
-		else string.format("SHIFT 13 // AUDIT #%02d", state.roundId)
-	shiftTitleLabel.Text = title
+	shiftTitleLabel.Text = if state.shift == 0 then "SHIFT 13 // THE NIGHT AUDIT"
+		else string.format("SHIFT 13 // AUDIT %02d / %02d", state.shift, SessionConfig.FinalShift)
 	local timeLabel = if state.orienting then "ORIENTATION" else PHASE_LABELS[state.phase] or state.phase
 	timerLabel.Text = if state.phase == "WaitingForPlayers" then timeLabel
 		else string.format("%s  %02d:%02d", timeLabel, math.floor(state.timeRemaining / 60), state.timeRemaining % 60)
 	evidenceLabel.Text = string.format("EVIDENCE: %d", state.evidence)
-	reportsLabel.Text = string.format("REPORTS FILED: %d/%d", state.filed, state.total)
+	local health = player:GetAttribute("AuditHealth") or 0
+	reportsLabel.Text = if state.stage == "Audits" then string.format("HEALTH %d%%  /  FILED %d/%d", health, state.filed, state.total)
+		else string.format("HEALTH %d%%", health)
+	threatLabel.Text = string.format("THREAT %d%%  /  %s", state.threat, string.upper(level))
+	threatFill.Size = UDim2.fromScale(state.threat / 100, 1)
+	threatFill.BackgroundColor3 = if state.level >= 4 then Color3.fromRGB(234, 126, 105) else threatLabel.TextColor3
+	quickAuditBtn.Visible = state.phase == "Active" and player:GetAttribute("AuditStatus") == "Alive"
 
-	if state.phase == "Preparation" then
+	if state.stage ~= "Audits" then
+		statusLabel.Text = if state.warning == "" then state.objective else state.warning .. "\n" .. state.objective
+	elseif state.phase == "Preparation" then
 		statusLabel.Text = if state.orienting then "BASELINE TOUR  /  LEARN THE ROOMS" else "PREPARATION  /  CHECK THE BASELINE"
 	elseif state.phase == "Active" then
 		if state.submitted then
@@ -590,4 +634,17 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	end
 end)
 
+player:GetAttributeChangedSignal("AuditHealth"):Connect(function()
+	local state = snapshot
+	if state then
+		local health = player:GetAttribute("AuditHealth") or 0
+		reportsLabel.Text = if state.stage == "Audits" then string.format("HEALTH %d%%  /  FILED %d/%d", health, state.filed, state.total)
+			else string.format("HEALTH %d%%", health)
+	end
+end)
+player:GetAttributeChangedSignal("AuditStatus"):Connect(function()
+	local state = snapshot
+	if state then quickAuditBtn.Visible = state.phase == "Active" and player:GetAttribute("AuditStatus") == "Alive" end
+	if player:GetAttribute("AuditStatus") ~= "Alive" then modalOverlay.Visible = false end
+end)
 requestStateRemote:FireServer()

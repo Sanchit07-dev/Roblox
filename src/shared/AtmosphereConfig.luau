@@ -66,7 +66,7 @@ Config.Audio = {
 		Footsteps = "", Knock = "", MetalImpact = "", Interference = "",
 		StorageVent = "", BreakRoomHum = "", SecurityHum = "", Room13Tone = "",
 		Whisper = "", Telephone = "", DoorCreak = "",
-		FlashlightOn = "", FlashlightOff = "",
+		FlashlightOn = "", FlashlightOff = "", ThreatWarning = "",
 	} :: { [string]: string },
 	Loops = {
 		{ key = "FluorescentHum", volume = 0.19, position = {0, 16, 0} },

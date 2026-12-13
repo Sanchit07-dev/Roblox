@@ -49,6 +49,9 @@ function Audio.start(config: any, zones: any)
 	local ambience = Instance.new("SoundGroup")
 	ambience.Name = "Shift13Ambience"
 	ambience.Parent = SoundService
+	local pitch = Instance.new("PitchShiftSoundEffect")
+	pitch.Octave, pitch.Enabled = 0.84, false
+	pitch.Parent = ambience
 	local effects = Instance.new("SoundGroup")
 	effects.Name = "Shift13Effects"
 	effects.Parent = SoundService
@@ -82,6 +85,9 @@ function Audio.start(config: any, zones: any)
 	end)
 
 	return {
+		setDesync = function(enabled: boolean)
+			pitch.Enabled = enabled
+		end,
 		setVolumes = function(ambientVolume: number, effectVolume: number, muted: boolean)
 			ambience.Volume = if muted then 0 else ambientVolume
 			effects.Volume = if muted then 0 else effectVolume

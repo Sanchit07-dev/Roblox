@@ -54,12 +54,16 @@ for _, definition in ipairs(Config.Director.Events) do
 end
 local connections: { RBXScriptConnection } = {}
 
+local function alive(): boolean
+	return player:GetAttribute("AuditStatus") == "Alive"
+end
+
 local function menuOpen(): boolean
-	return gui:GetAttribute("AuditMenuOpen") == true or gui:GetAttribute("SettingsOpen") == true
+	return gui:GetAttribute("AuditMenuOpen") == true or gui:GetAttribute("SettingsOpen") == true or gui:GetAttribute("SessionResultOpen") == true
 end
 
 local function requestToggle()
-	if not menuOpen() then
+	if not menuOpen() and alive() then
 		toggle:FireServer(player:GetAttribute("FlashlightEnabled") ~= true)
 	end
 end
@@ -67,14 +71,17 @@ end
 local beamShadows = false
 local function applyPreferences()
 	local quality = Config.Quality[preferences.quality] or Config.Quality.Medium
-	player.CameraMode = if preferences.firstPerson then Enum.CameraMode.LockFirstPerson else Enum.CameraMode.Classic
+	player.CameraMode = if preferences.firstPerson and alive() then Enum.CameraMode.LockFirstPerson else Enum.CameraMode.Classic
 	player.CameraMinZoomDistance = if preferences.firstPerson then originalMinZoom else math.min(5, player.CameraMaxZoomDistance)
 	Lighting.GlobalShadows = quality.shadows
 	beamShadows = quality.beamShadows and not preferences.reduced
 	local palette = if preferences.reduced then Config.Lighting.ReducedGrade else Config.Lighting.Grade
 	grade.Contrast = palette.Contrast
 	grade.Saturation = palette.Saturation
-	grade.TintColor = Color3.fromRGB(table.unpack(palette.Tint))
+	local base = Color3.fromRGB(table.unpack(palette.Tint))
+	local desync = gui:GetAttribute("RealityDesync") == true
+	grade.TintColor = if desync and not preferences.reduced then base:Lerp(Color3.fromRGB(237, 178, 167), 0.23) else base
+	audio.setDesync(desync and not preferences.reduced)
 	bloom.Enabled = quality.bloom > 0 and not preferences.reduced
 	bloom.Intensity = quality.bloom
 	audio.setVolumes(preferences.ambient, preferences.effects, preferences.muted)
@@ -93,11 +100,17 @@ local function currentPhase()
 	if typeof(value) == "string" and value ~= phase then
 		phase = value
 		audio.setPhase(phase)
+		if phase == "Encounter" or phase == "FinalOverride" or phase == "FinalEscape" then
+			local camera = Workspace.CurrentCamera
+			if camera then audio.playCue("ThreatWarning", camera.CFrame.Position, 0.6, Workspace:GetServerTimeNow() + 2) end
+		end
 	end
 end
 audio.setPhase(phase)
 currentPhase()
 table.insert(connections, gui:GetAttributeChangedSignal("AuditPhase"):Connect(currentPhase))
+table.insert(connections, gui:GetAttributeChangedSignal("RealityDesync"):Connect(applyPreferences))
+table.insert(connections, player:GetAttributeChangedSignal("AuditStatus"):Connect(applyPreferences))
 
 table.insert(connections, cues.OnClientEvent:Connect(function(roundId: number, key: string, gain: number, sentAt: number)
 	local location = cueLocations[key]
@@ -222,7 +235,7 @@ local function releasePointer(open: boolean)
 		UserInputService.MouseIconEnabled = true
 	elseif previousMouseIcon ~= nil then
 		UserInputService.MouseIconEnabled = previousMouseIcon
-		UserInputService.MouseBehavior = if preferences.firstPerson then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
+		UserInputService.MouseBehavior = if preferences.firstPerson and alive() then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
 		previousMouseIcon = nil
 	end
 end
@@ -237,7 +250,7 @@ RunService:BindToRenderStep("Shift13Immersion", Enum.RenderPriority.Camera.Value
 	local moving = humanoid and humanoid.MoveDirection.Magnitude > 0.1 and humanoid.FloorMaterial ~= Enum.Material.Air
 	local opened = menuOpen()
 	releasePointer(opened)
-	local restraint = preferences.reduced or opened
+	local restraint = preferences.reduced or opened or not alive()
 
 	rhythm = (rhythm + dt * Config.Camera.BobSpeed) % (math.pi * 2)
 	if head and moving and not restraint and preferences.firstPerson and preferences.cameraMovement then
